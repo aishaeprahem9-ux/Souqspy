@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "سائن ان",
+    "startNow": "شروع کریں",
+    "logout": "لاگ آؤٹ",
+    "dashboard": "ڈیش بورڈ",
+    "adSearch": "عالمی اشتہار تلاش",
+    "searchPlaceholder": "کوئی بھی پروڈکٹ تلاش کریں..."
+  },
+  "search": {
+    "titleGlobal": "195+ ممالک میں حقیقی اشتہارات کی تلاش",
+    "creditsNote": "لامحدود اشتہارات · ہر 50 اشتہارات = 1 کریڈٹ · کیش = مفت",
+    "searchCountryPlaceholder": "ملک یا کوڈ تلاش کریں (PK, US, FR, BR)...",
+    "popularArabLabel": "مقبول (22 عرب ممالک)",
+    "noCountryMatch": "کوئی ملک نہیں ملا",
+    "searchBtn": "تلاش کریں",
+    "searching": "تلاش جاری...",
+    "displayCurrency": "کرنسی",
+    "currencyAuto": "خودکار"
+  },
+  "adCard": {
+    "saveFavorite": "پسندیدہ میں محفوظ کریں",
+    "savedFavorite": "محفوظ ہوگیا ✓",
+    "followCompetitor": "حریف کو فالو کریں",
+    "followedCompetitor": "فالو کرلیا ✓",
+    "trackPrice": "قیمت ٹریک کریں",
+    "priceLogged": "قیمت محفوظ ہوگئی ✓"
+  },
+  "common": {
+    "close": "بند کریں",
+    "cancel": "منسوخ",
+    "save": "محفوظ کریں",
+    "sync": "سنک"
+  }
+}

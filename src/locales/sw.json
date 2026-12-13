@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Ingia",
+    "startNow": "Anza Sasa",
+    "logout": "Toka",
+    "dashboard": "Dashibodi",
+    "adSearch": "Utafutaji wa Matangazo Duniani",
+    "searchPlaceholder": "Tafuta bidhaa au neno kuu..."
+  },
+  "search": {
+    "titleGlobal": "Matangazo halisi katika nchi 195+ duniani",
+    "creditsNote": "Matangazo bila kikomo · Kila 50 = 1 krediti · Kache = bure",
+    "searchCountryPlaceholder": "Tafuta nchi au msimbo (KE, TZ, US, FR)...",
+    "popularArabLabel": "Maarufu (nchi 22 za Kiarabu)",
+    "noCountryMatch": "Hakuna nchi iliyopatikana",
+    "searchBtn": "Tafuta",
+    "searching": "Inatafuta...",
+    "displayCurrency": "Sarafu",
+    "currencyAuto": "Otomatiki"
+  },
+  "adCard": {
+    "saveFavorite": "Hifadhi kwenye Pendwa",
+    "savedFavorite": "Imehifadhiwa ✓",
+    "followCompetitor": "Fuata Mshindani",
+    "followedCompetitor": "Unafuata ✓",
+    "trackPrice": "Fuatilia Bei",
+    "priceLogged": "Bei Imehifadhiwa ✓"
+  },
+  "common": {
+    "close": "Funga",
+    "cancel": "Ghairi",
+    "save": "Hifadhi",
+    "sync": "Sawazisha"
+  }
+}

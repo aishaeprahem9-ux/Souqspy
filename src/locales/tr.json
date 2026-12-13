@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Giriş Yap",
+    "startNow": "Başla",
+    "logout": "Çıkış",
+    "dashboard": "Panel",
+    "adSearch": "Küresel Reklam Arama",
+    "searchPlaceholder": "Herhangi bir ürün veya anahtar kelime ara..."
+  },
+  "search": {
+    "titleGlobal": "195+ ülkede gerçek reklam araması",
+    "creditsNote": "Sınırsız reklam · Her 50 reklam = 1 kredi · Önbellek = ücretsiz",
+    "searchCountryPlaceholder": "Ülke adı veya kodu ara (US, FR, BR, TR)...",
+    "popularArabLabel": "En Popüler (22 Arap Ülkesi)",
+    "noCountryMatch": "Eşleşen ülke bulunamadı",
+    "searchBtn": "Ara",
+    "searching": "Aranıyor...",
+    "displayCurrency": "Para Birimi",
+    "currencyAuto": "Otomatik"
+  },
+  "adCard": {
+    "saveFavorite": "Favorilere kaydet",
+    "savedFavorite": "Kaydedildi ✓",
+    "followCompetitor": "Rakibi takip et",
+    "followedCompetitor": "Takip ediliyor ✓",
+    "trackPrice": "Fiyatı takip et",
+    "priceLogged": "Fiyat kaydedildi ✓"
+  },
+  "common": {
+    "close": "Kapat",
+    "cancel": "İptal",
+    "save": "Kaydet",
+    "sync": "Eşitle"
+  }
+}

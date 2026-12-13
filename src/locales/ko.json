@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "로그인",
+    "startNow": "지금 시작",
+    "logout": "로그아웃",
+    "dashboard": "대시보드",
+    "adSearch": "글로벌 광고 검색",
+    "searchPlaceholder": "상품 또는 키워드 검색..."
+  },
+  "search": {
+    "titleGlobal": "전 세계 195개국 이상 실제 광고 검색",
+    "creditsNote": "무제한 광고 · 50개당 = 1크레딧 · 캐시 = 무료",
+    "searchCountryPlaceholder": "국가 또는 코드 검색 (KR, US, FR, BR)...",
+    "popularArabLabel": "인기 (아랍 22개국)",
+    "noCountryMatch": "일치하는 국가 없음",
+    "searchBtn": "검색",
+    "searching": "검색 중...",
+    "displayCurrency": "통화",
+    "currencyAuto": "자동"
+  },
+  "adCard": {
+    "saveFavorite": "즐겨찾기 저장",
+    "savedFavorite": "저장됨 ✓",
+    "followCompetitor": "경쟁사 팔로우",
+    "followedCompetitor": "팔로우 중 ✓",
+    "trackPrice": "가격 추적",
+    "priceLogged": "가격 기록됨 ✓"
+  },
+  "common": {
+    "close": "닫기",
+    "cancel": "취소",
+    "save": "저장",
+    "sync": "동기화"
+  }
+}

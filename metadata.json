@@ -1,0 +1,6 @@
+{
+  "name": "SouqSpy",
+  "description": "سوق سباي — اعرف إيه المنتج اللي بيبيع دلوقتي في 22 دولة عربية واحسب ربحك واعمل إعلانك بالعربي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

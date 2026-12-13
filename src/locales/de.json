@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Anmelden",
+    "startNow": "Jetzt starten",
+    "logout": "Abmelden",
+    "dashboard": "Dashboard",
+    "adSearch": "Globale Anzeigensuche",
+    "searchPlaceholder": "Produkt oder Stichwort suchen..."
+  },
+  "search": {
+    "titleGlobal": "Echte Anzeigensuche in 195+ Ländern weltweit",
+    "creditsNote": "Unbegrenzte Anzeigen · 50 Anzeigen = 1 Credit · Cache = kostenlos",
+    "searchCountryPlaceholder": "Land oder Code suchen (US, DE, FR, BR)...",
+    "popularArabLabel": "Beliebt (22 arabische Länder)",
+    "noCountryMatch": "Kein passendes Land gefunden",
+    "searchBtn": "Suchen",
+    "searching": "Suche läuft...",
+    "displayCurrency": "Anzeigewährung",
+    "currencyAuto": "Auto"
+  },
+  "adCard": {
+    "saveFavorite": "In Favoriten speichern",
+    "savedFavorite": "Gespeichert ✓",
+    "followCompetitor": "Konkurrent verfolgen",
+    "followedCompetitor": "Verfolgt ✓",
+    "trackPrice": "Preis verfolgen",
+    "priceLogged": "Preis gespeichert ✓"
+  },
+  "common": {
+    "close": "Schließen",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "sync": "Synchronisieren"
+  }
+}

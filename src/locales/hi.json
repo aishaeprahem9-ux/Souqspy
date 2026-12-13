@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "लॉग इन",
+    "startNow": "शुरू करें",
+    "logout": "लॉग आउट",
+    "dashboard": "डैशबोर्ड",
+    "adSearch": "ग्लोबल विज्ञापन खोज",
+    "searchPlaceholder": "कोई भी उत्पाद या कीवर्ड खोजें..."
+  },
+  "search": {
+    "titleGlobal": "195+ देशों में असली विज्ञापन खोज",
+    "creditsNote": "असीमित विज्ञापन · हर 50 विज्ञापन = 1 क्रेडिट · कैश = मुफ़्त",
+    "searchCountryPlaceholder": "देश या कोड खोजें (IN, US, FR, BR)...",
+    "popularArabLabel": "लोकप्रिय (22 अरब देश)",
+    "noCountryMatch": "कोई देश नहीं मिला",
+    "searchBtn": "खोजें",
+    "searching": "खोज जारी...",
+    "displayCurrency": "मुद्रा",
+    "currencyAuto": "ऑटो"
+  },
+  "adCard": {
+    "saveFavorite": "पसंदीदा में सहेजें",
+    "savedFavorite": "सहेजा गया ✓",
+    "followCompetitor": "प्रतिस्पर्धी को फ़ॉलो करें",
+    "followedCompetitor": "फ़ॉलो किया ✓",
+    "trackPrice": "कीमत ट्रैक करें",
+    "priceLogged": "कीमत सहेजी गई ✓"
+  },
+  "common": {
+    "close": "बंद करें",
+    "cancel": "रद्द करें",
+    "save": "सहेजें",
+    "sync": "सिंक"
+  }
+}

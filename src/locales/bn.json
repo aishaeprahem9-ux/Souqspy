@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "লগ ইন",
+    "startNow": "শুরু করুন",
+    "logout": "লগ আউট",
+    "dashboard": "ড্যাশবোর্ড",
+    "adSearch": "গ্লোবাল বিজ্ঞাপন অনুসন্ধান",
+    "searchPlaceholder": "যেকোনো পণ্য বা কীওয়ার্ড খুঁজুন..."
+  },
+  "search": {
+    "titleGlobal": "১৯৫+ দেশে আসল বিজ্ঞাপন অনুসন্ধান",
+    "creditsNote": "সীমাহীন বিজ্ঞাপন · প্রতি ৫০ বিজ্ঞাপন = ১ ক্রেডিট · ক্যাশ = ফ্রি",
+    "searchCountryPlaceholder": "দেশ বা কোড খুঁজুন (BD, US, FR, BR)...",
+    "popularArabLabel": "জনপ্রিয় (২২টি আরব দেশ)",
+    "noCountryMatch": "কোনো দেশ পাওয়া যায়নি",
+    "searchBtn": "খুঁজুন",
+    "searching": "খোঁজা হচ্ছে...",
+    "displayCurrency": "মুদ্রা",
+    "currencyAuto": "অটো"
+  },
+  "adCard": {
+    "saveFavorite": "পছন্দে সংরক্ষণ করুন",
+    "savedFavorite": "সংরক্ষিত ✓",
+    "followCompetitor": "প্রতিযোগীকে অনুসরণ করুন",
+    "followedCompetitor": "অনুসৃত ✓",
+    "trackPrice": "দাম ট্র্যাক করুন",
+    "priceLogged": "দাম সংরক্ষিত ✓"
+  },
+  "common": {
+    "close": "বন্ধ",
+    "cancel": "বাতিল",
+    "save": "সংরক্ষণ",
+    "sync": "সিঙ্ক"
+  }
+}

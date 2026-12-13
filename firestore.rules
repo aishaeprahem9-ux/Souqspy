@@ -1,0 +1,665 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReceiptHash(hash) {
+      return hash is string && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'maadcox52@gmail.com';
+    }
+
+    function pendingEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function isPaidUser() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan in ['STARTER', 'PRO', 'AGENCY'] &&
+        (!('suspended' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.suspended == false) &&
+        ('expires_at' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.expires_at is timestamp &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.expires_at > request.time;
+    }
+
+    // 3. Entity Validation Helpers
+    function isValidUserPayloadShape(data) {
+      return data.keys().hasAll(['uid', 'gmail', 'name', 'country', 'plan', 'ai_credits', 'created_at']) &&
+        data.keys().hasOnly([
+          'uid', 'user_id', 'gmail', 'name', 'photo', 'country',
+          'plan', 'expires_at', 'ai_credits', 'ai_unlimited', 'suspended',
+          'note', 'unlocked_features', 'locked_features', 'last_payment_id', 'last_receipt_hash',
+          'dialect', 'created_at', 'last_login', 'updated_at'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        (!('user_id' in data) || (data.user_id is string && data.user_id.size() >= 6 && data.user_id.size() <= 32 && data.user_id.matches('^SOUQ-[0-9]{4,}$'))) &&
+        data.gmail is string && data.gmail.size() >= 3 && data.gmail.size() <= 200 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('photo' in data) || data.photo == null || (data.photo is string && data.photo.size() <= 500)) &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 10 &&
+        data.plan in ['NONE', 'STARTER', 'PRO', 'AGENCY'] &&
+        (!('expires_at' in data) || data.expires_at == null || data.expires_at is timestamp) &&
+        data.ai_credits is number && data.ai_credits >= 0 && data.ai_credits <= 100000 &&
+        (!('ai_unlimited' in data) || data.ai_unlimited is bool) &&
+        (!('suspended' in data) || data.suspended is bool) &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+        (!('unlocked_features' in data) || (data.unlocked_features is list && data.unlocked_features.size() <= 20)) &&
+        (!('locked_features' in data) || (data.locked_features is list && data.locked_features.size() <= 20)) &&
+        (!('last_payment_id' in data) || isValidId(data.last_payment_id)) &&
+        (!('last_receipt_hash' in data) || isValidReceiptHash(data.last_receipt_hash)) &&
+        (!('dialect' in data) || data.dialect in ['egyptian', 'gulf', 'moroccan', 'levantine']) &&
+        (!('last_login' in data) || data.last_login == null || data.last_login is timestamp);
+    }
+
+    function isValidSelfUserCreate(data, uid) {
+      return isValidUserPayloadShape(data) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        data.gmail.lower() == request.auth.token.email.lower() &&
+        'user_id' in data &&
+        data.created_at == request.time &&
+        (!('last_login' in data) || data.last_login == request.time) &&
+        (!('updated_at' in data) || data.updated_at == request.time) &&
+        (
+          (
+            exists(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())) &&
+            get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.gmail == request.auth.token.email.lower() &&
+            data.user_id == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.user_id &&
+            data.plan == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.plan &&
+            data.expires_at == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.expires_at &&
+            data.ai_credits == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.ai_credits &&
+            (!('ai_unlimited' in data) || data.ai_unlimited == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.ai_unlimited) &&
+            (!('suspended' in data) || data.suspended == get(/databases/$(database)/documents/pending_activations/$(pendingEmailKey())).data.suspended)
+          ) ||
+          (
+            data.plan == 'NONE' &&
+            (!('expires_at' in data) || data.expires_at == null) &&
+            data.ai_credits == 0 &&
+            (!('ai_unlimited' in data) || data.ai_unlimited == false) &&
+            (!('suspended' in data) || data.suspended == false) &&
+            (!('unlocked_features' in data)) &&
+            (!('locked_features' in data)) &&
+            existsAfter(/databases/$(database)/documents/counters/users) &&
+            getAfter(/databases/$(database)/documents/counters/users).data.last_uid == uid &&
+            getAfter(/databases/$(database)/documents/counters/users).data.updated_at == request.time &&
+            data.user_id == 'SOUQ-' + string(getAfter(/databases/$(database)/documents/counters/users).data.next_seq - 1)
+          )
+        );
+    }
+
+    function isValidSelfUserUpdate(data, uid) {
+      return isValidUserPayloadShape(data) &&
+        data.uid == existing().uid &&
+        data.gmail == existing().gmail &&
+        data.created_at == existing().created_at &&
+        data.plan == existing().plan &&
+        data.expires_at == existing().expires_at &&
+        data.ai_credits == existing().ai_credits &&
+        ((!('ai_unlimited' in existing()) && (!('ai_unlimited' in data) || data.ai_unlimited == false)) || ('ai_unlimited' in existing() && 'ai_unlimited' in data && data.ai_unlimited == existing().ai_unlimited)) &&
+        ((!('suspended' in existing()) && (!('suspended' in data) || data.suspended == false)) || ('suspended' in existing() && 'suspended' in data && data.suspended == existing().suspended)) &&
+        (
+          ('user_id' in existing() && 'user_id' in data && data.user_id == existing().user_id) ||
+          (
+            !('user_id' in existing()) &&
+            'user_id' in data &&
+            existsAfter(/databases/$(database)/documents/counters/users) &&
+            getAfter(/databases/$(database)/documents/counters/users).data.last_uid == uid &&
+            getAfter(/databases/$(database)/documents/counters/users).data.updated_at == request.time &&
+            data.user_id == 'SOUQ-' + string(getAfter(/databases/$(database)/documents/counters/users).data.next_seq - 1)
+          )
+        ) &&
+        data.updated_at == request.time &&
+        (!('last_login' in data) || data.last_login == request.time || (('last_login' in existing()) && data.last_login == existing().last_login)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photo', 'country', 'dialect', 'last_login', 'updated_at', 'user_id']);
+    }
+
+    function isValidSelfPaymentActivationUpdate(data, uid) {
+      return isValidUserPayloadShape(data) &&
+        data.uid == existing().uid &&
+        data.gmail == existing().gmail &&
+        data.created_at == existing().created_at &&
+        (!('user_id' in existing()) || ('user_id' in data && data.user_id == existing().user_id)) &&
+        (!('suspended' in existing()) || existing().suspended == false) &&
+        (!('suspended' in data) || data.suspended == false) &&
+        ((!('ai_unlimited' in existing()) && (!('ai_unlimited' in data) || data.ai_unlimited == false)) || ('ai_unlimited' in existing() && 'ai_unlimited' in data && data.ai_unlimited == existing().ai_unlimited)) &&
+        data.plan in ['STARTER', 'PRO', 'AGENCY'] &&
+        data.expires_at is timestamp &&
+        data.expires_at > request.time &&
+        data.expires_at <= request.time + duration.value(32, 'd') &&
+        (
+          (data.plan == 'STARTER' && data.ai_credits <= existing().ai_credits + 100) ||
+          (data.plan == 'PRO' && data.ai_credits <= existing().ai_credits + 300) ||
+          (data.plan == 'AGENCY' && data.ai_credits <= existing().ai_credits + 1000) ||
+          (exists(/databases/$(database)/documents/plans/$(data.plan)) && data.ai_credits <= existing().ai_credits + get(/databases/$(database)/documents/plans/$(data.plan)).data.ai_credits)
+        ) &&
+        'last_receipt_hash' in data && isValidReceiptHash(data.last_receipt_hash) &&
+        !exists(/databases/$(database)/documents/payment_receipt_hashes/$(data.last_receipt_hash)) &&
+        existsAfter(/databases/$(database)/documents/payment_receipt_hashes/$(data.last_receipt_hash)) &&
+        getAfter(/databases/$(database)/documents/payment_receipt_hashes/$(data.last_receipt_hash)).data.status == 'approved' &&
+        'last_payment_id' in data && isValidId(data.last_payment_id) &&
+        existsAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)) &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)).data.uid == uid &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)).data.status == 'approved' &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)).data.ai_verified == true &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)).data.plan == data.plan &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(data.last_payment_id)).data.receipt_hash == data.last_receipt_hash &&
+        data.updated_at == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'expires_at', 'ai_credits', 'suspended', 'last_payment_id', 'last_receipt_hash', 'updated_at']);
+    }
+
+    function isValidPaymentMethod(data) {
+      return data.keys().hasAll(['name', 'wallet_number', 'instructions', 'active', 'created_at']) &&
+        data.keys().hasOnly(['name', 'wallet_number', 'network', 'instructions', 'active', 'created_at', 'updated_at']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.wallet_number is string && data.wallet_number.size() <= 160 &&
+        (!('network' in data) || (data.network is string && data.network.size() <= 40)) &&
+        data.instructions is string && data.instructions.size() <= 600 &&
+        data.active is bool;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['uid', 'user_id', 'user_name', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'user_id', 'user_name', 'user_gmail', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.user_id is string && data.user_id.size() >= 1 && data.user_id.size() <= 32 &&
+        data.user_name is string && data.user_name.size() >= 1 && data.user_name.size() <= 120 &&
+        (!('user_gmail' in data) || (data.user_gmail is string && data.user_gmail.size() <= 200)) &&
+        data.plan is string && data.plan.size() >= 1 && data.plan.size() <= 20 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.escalated_to_owner is bool &&
+        data.owner_whatsapp is string && data.owner_whatsapp.size() >= 6 && data.owner_whatsapp.size() <= 30 &&
+        data.created_at_iso is string && data.created_at_iso.size() <= 64;
+    }
+
+    function isValidPaymentManual(data) {
+      return data.keys().hasAll(['uid', 'gmail', 'plan', 'amount', 'currency', 'method', 'screenshot_url', 'status', 'created_at']) &&
+        data.keys().hasOnly([
+          'uid', 'user_id', 'user_name', 'gmail', 'plan', 'amount', 'currency',
+          'method', 'method_id', 'wallet_snapshot', 'network_snapshot',
+          'cloudinary_url', 'public_id', 'uploaded_at',
+          'screenshot_url', 'receipt_hash', 'transfer_time', 'tx_reference',
+          'ai_verified', 'ai_reason', 'status', 'notes', 'created_at', 'updated_at'
+        ]) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        (!('user_id' in data) || (data.user_id is string && data.user_id.size() <= 32)) &&
+        (!('user_name' in data) || (data.user_name is string && data.user_name.size() <= 120)) &&
+        data.gmail is string && data.gmail.size() <= 200 &&
+        data.plan in ['STARTER', 'PRO', 'AGENCY'] &&
+        data.amount is number && data.amount >= 0 &&
+        data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 10 &&
+        data.method is string && data.method.size() >= 1 && data.method.size() <= 80 &&
+        (!('method_id' in data) || (data.method_id is string && data.method_id.size() <= 128)) &&
+        (!('wallet_snapshot' in data) || (data.wallet_snapshot is string && data.wallet_snapshot.size() <= 160)) &&
+        (!('network_snapshot' in data) || (data.network_snapshot is string && data.network_snapshot.size() <= 40)) &&
+        (!('cloudinary_url' in data) || (data.cloudinary_url is string && data.cloudinary_url.size() <= 1000 && data.cloudinary_url.matches('^https://res\\.cloudinary\\.com/.*'))) &&
+        (!('public_id' in data) || (data.public_id is string && data.public_id.size() >= 18 && data.public_id.size() <= 256 && data.public_id.matches('^souqspy/payments/[a-zA-Z0-9_\\-./]+$'))) &&
+        (!('uploaded_at' in data) || data.uploaded_at is timestamp) &&
+        data.screenshot_url is string && data.screenshot_url.size() >= 8 && data.screenshot_url.size() <= 1000 &&
+        data.screenshot_url.matches('^https://.*') &&
+        (!('receipt_hash' in data) || isValidReceiptHash(data.receipt_hash)) &&
+        (!('transfer_time' in data) || (data.transfer_time is string && data.transfer_time.size() <= 64)) &&
+        (!('tx_reference' in data) || (data.tx_reference is string && data.tx_reference.size() <= 128)) &&
+        (!('ai_verified' in data) || data.ai_verified is bool) &&
+        (!('ai_reason' in data) || (data.ai_reason is string && data.ai_reason.size() <= 300)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidAd(data) {
+      return data.keys().hasAll(['advertiser_name', 'ad_text', 'country', 'platform', 'start_date', 'days_running', 'ad_library_url', 'fetched_by', 'created_at']) &&
+        data.keys().hasOnly([
+          'advertiser_name', 'ad_text', 'media_url', 'media_type', 'country', 'platform',
+          'start_date', 'days_running', 'ad_library_url', 'price', 'previous_price',
+          'currency', 'cod_detected', 'category', 'dialect', 'video_type',
+          'is_top10', 'top10_region', 'source', 'fetched_by', 'created_at'
+        ]) &&
+        data.advertiser_name is string && data.advertiser_name.size() >= 1 && data.advertiser_name.size() <= 200 &&
+        data.ad_text is string && data.ad_text.size() <= 5000 &&
+        (!('media_url' in data) || data.media_url == null || (data.media_url is string && data.media_url.size() <= 1200 && data.media_url.matches('^https://.*'))) &&
+        (!('media_type' in data) || data.media_type in ['image', 'video']) &&
+        data.country is string && data.country.size() == 2 &&
+        data.platform in ['Facebook', 'Instagram', 'TikTok'] &&
+        data.start_date is string && data.start_date.size() <= 64 &&
+        data.days_running is number && data.days_running >= 0 && data.days_running <= 10000 &&
+        data.ad_library_url is string && data.ad_library_url.size() <= 1000 &&
+        (!('price' in data) || data.price == null || data.price is number) &&
+        (!('previous_price' in data) || data.previous_price == null || data.previous_price is number) &&
+        (!('currency' in data) || (data.currency is string && data.currency.size() <= 10)) &&
+        (!('cod_detected' in data) || data.cod_detected is bool) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 64)) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 32)) &&
+        (!('video_type' in data) || data.video_type in ['UGC', 'Animation', 'Review', 'Unboxing', 'Static']) &&
+        (!('is_top10' in data) || data.is_top10 is bool) &&
+        (!('top10_region' in data) || (data.top10_region is string && data.top10_region.size() <= 32)) &&
+        (!('source' in data) || data.source in ['proxy', 'apify']) &&
+        data.fetched_by is string && data.fetched_by.size() <= 128;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['uid', 'collection_name', 'ad_id', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'collection_name', 'ad_id', 'advertiser_name', 'ad_text', 'media_url', 'country', 'ad_library_url', 'is_shared', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.collection_name is string && data.collection_name.size() >= 1 && data.collection_name.size() <= 100 &&
+        data.ad_id is string && data.ad_id.size() >= 1 && data.ad_id.size() <= 128 &&
+        (!('advertiser_name' in data) || (data.advertiser_name is string && data.advertiser_name.size() <= 200)) &&
+        (!('ad_text' in data) || (data.ad_text is string && data.ad_text.size() <= 2000)) &&
+        (!('media_url' in data) || data.media_url == null || (data.media_url is string && data.media_url.size() <= 1200 && data.media_url.matches('^https://.*'))) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 10)) &&
+        (!('ad_library_url' in data) || (data.ad_library_url is string && data.ad_library_url.size() <= 1000)) &&
+        (!('is_shared' in data) || data.is_shared is bool);
+    }
+
+    function isValidCollection(data) {
+      return data.keys().hasAll(['uid', 'name', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'name', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100;
+    }
+
+    function isValidFollowedCompetitor(data) {
+      return data.keys().hasAll(['uid', 'competitor_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'competitor_name', 'country', 'platform', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.competitor_name is string && data.competitor_name.size() >= 1 && data.competitor_name.size() <= 200 &&
+        data.country is string && data.country.size() <= 10 &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 40));
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['uid', 'competitor_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'competitor_name', 'country', 'last_ad_count', 'new_ads_found', 'created_at', 'updated_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.competitor_name is string && data.competitor_name.size() >= 1 && data.competitor_name.size() <= 200 &&
+        data.country is string && data.country.size() <= 10 &&
+        (!('last_ad_count' in data) || data.last_ad_count is number) &&
+        (!('new_ads_found' in data) || data.new_ads_found is number);
+    }
+
+    function isValidAIUsage(data) {
+      return data.keys().hasAll(['uid', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'dialect', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.user_gmail is string && data.user_gmail.size() <= 200 &&
+        data.feature is string && data.feature.size() <= 100 &&
+        data.ai_used in ['gemini-3-8-flash', 'deepseek-v4-1-flash-1017', 'gpt-6-luna', 'ergo-1-0', 'failed'] &&
+        data.tokens is number && data.tokens >= 0 &&
+        data.cost is number && data.cost >= 0 &&
+        data.status in ['success', 'fallback', 'error'] &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 32));
+    }
+
+    function isValidConnectedAccount(data) {
+      return data.keys().hasAll(['uid', 'platform', 'account_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'platform', 'account_name', 'country', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.platform is string && data.platform.size() <= 40 &&
+        data.account_name is string && data.account_name.size() >= 1 && data.account_name.size() <= 200 &&
+        data.country is string && data.country.size() <= 10;
+    }
+
+    function isValidLandingPage(data) {
+      return data.keys().hasAll(['uid', 'title', 'product_name', 'price', 'currency', 'headline', 'published', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'title', 'product_name', 'price', 'currency', 'dialect', 'headline', 'subheadline', 'benefits', 'cta_text', 'template', 'image_url', 'published', 'orders_count', 'created_at']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.product_name is string && data.product_name.size() >= 1 && data.product_name.size() <= 200 &&
+        data.price is number && data.price >= 0 &&
+        data.currency is string && data.currency.size() <= 10 &&
+        data.headline is string && data.headline.size() <= 300 &&
+        (!('subheadline' in data) || (data.subheadline is string && data.subheadline.size() <= 500)) &&
+        (!('benefits' in data) || (data.benefits is list && data.benefits.size() <= 10)) &&
+        (!('cta_text' in data) || (data.cta_text is string && data.cta_text.size() <= 120)) &&
+        (!('template' in data) || (data.template is string && data.template.size() <= 40)) &&
+        (!('image_url' in data) || data.image_url == null || (data.image_url is string && data.image_url.size() <= 1200 && data.image_url.matches('^https://.*'))) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 32)) &&
+        data.published is bool &&
+        (!('orders_count' in data) || (data.orders_count is number && data.orders_count >= 0));
+    }
+
+    function isValidCounterWrite(data) {
+      return data.keys().hasAll(['next_seq', 'last_uid', 'updated_at']) &&
+        data.keys().hasOnly(['next_seq', 'last_uid', 'updated_at']) &&
+        data.next_seq is number && data.next_seq >= 1001 &&
+        data.last_uid is string && data.last_uid.size() >= 1 && data.last_uid.size() <= 128 &&
+        data.updated_at == request.time;
+    }
+
+    // 4. Collection Match Blocks (Admin is never blocked from reading, writing, or deleting in any collection)
+    match /test/{docId} {
+      allow get: if docId == 'connection' || isAdmin();
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /settings/public {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    match /settings/admin {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /counters/{counterId} {
+      allow get: if isAdmin() || (counterId == 'users' && isSignedIn());
+      allow list, delete: if isAdmin();
+      allow create: if isAdmin() || (
+        counterId == 'users' &&
+        isSignedIn() &&
+        isValidCounterWrite(incoming()) &&
+        incoming().next_seq == 1002 &&
+        incoming().last_uid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.user_id == 'SOUQ-1001'
+      );
+      allow update: if isAdmin() || (
+        counterId == 'users' &&
+        isSignedIn() &&
+        isValidCounterWrite(incoming()) &&
+        incoming().next_seq == existing().next_seq + 1 &&
+        incoming().last_uid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.updated_at == request.time &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.user_id == 'SOUQ-' + string(incoming().next_seq - 1)
+      );
+    }
+
+    match /pending_activations/{emailKey} {
+      allow get: if isAdmin() || (isValidId(emailKey) && isSignedIn() && (resource == null || resource.data.gmail == request.auth.token.email.lower()));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.gmail == request.auth.token.email.lower());
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || (
+        isValidId(emailKey) &&
+        isSignedIn() &&
+        existing().gmail == request.auth.token.email.lower() &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+      );
+    }
+
+    match /plans/{planId} {
+      allow get: if isAdmin() || planId in ['STARTER', 'PRO', 'AGENCY'];
+      allow list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /payment_methods/{methodId} {
+      allow get: if isAdmin() || (isValidId(methodId) && existing().active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create, update: if isAdmin() && isValidId(methodId) && isValidPaymentMethod(incoming());
+      allow delete: if isAdmin() && isValidId(methodId);
+    }
+
+    match /payment_receipt_hashes/{hashId} {
+      allow get: if isAdmin() || (isValidReceiptHash(hashId) && isSignedIn());
+      allow list, update, delete: if isAdmin();
+      allow create: if isAdmin() || (
+        isValidReceiptHash(hashId) &&
+        isSignedIn() &&
+        !exists(/databases/$(database)/documents/payment_receipt_hashes/$(hashId)) &&
+        incoming().keys().hasAll(['hash', 'status', 'created_at']) &&
+        incoming().keys().hasOnly(['hash', 'status', 'created_at']) &&
+        incoming().hash == hashId &&
+        incoming().status in ['approved', 'rejected'] &&
+        incoming().created_at == request.time
+      );
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isAdmin() || (isValidId(ticketId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(ticketId) &&
+        isSignedIn() &&
+        isValidSupportTicket(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().created_at == request.time
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow get: if isAdmin() || (isValidId(uid) && isOwner(uid));
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (isValidId(uid) && isOwner(uid) && isValidSelfUserCreate(incoming(), uid));
+      allow update: if isAdmin() || (
+        isValidId(uid) &&
+        isOwner(uid) &&
+        (isValidSelfUserUpdate(incoming(), uid) || isValidSelfPaymentActivationUpdate(incoming(), uid))
+      );
+      allow delete: if isAdmin() || (
+        isValidId(uid) &&
+        isSignedIn() &&
+        existing().gmail == request.auth.token.email.lower() &&
+        existing().uid != request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+      );
+    }
+
+    match /subscriptions/{subId} {
+      allow get: if isAdmin() || (isValidId(subId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(subId) &&
+        isSignedIn() &&
+        incoming().keys().hasAll(['uid', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'created_at']) &&
+        incoming().keys().hasOnly(['uid', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'note', 'created_at']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().gmail.lower() == request.auth.token.email.lower() &&
+        incoming().plan in ['STARTER', 'PRO', 'AGENCY'] &&
+        incoming().status == 'active' &&
+        incoming().created_at == request.time &&
+        isValidId(incoming().payment_id) &&
+        existsAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)) &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)).data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)).data.status == 'approved'
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /payments_manual/{paymentId} {
+      allow get: if isAdmin() || (isValidId(paymentId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(paymentId) && isSignedIn() && isValidPaymentManual(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().gmail.lower() == request.auth.token.email.lower() &&
+        incoming().created_at == request.time &&
+        'cloudinary_url' in incoming() &&
+        'public_id' in incoming() &&
+        'uploaded_at' in incoming() &&
+        'receipt_hash' in incoming() &&
+        incoming().screenshot_url == incoming().cloudinary_url &&
+        (
+          (
+            incoming().status in ['pending', 'rejected'] &&
+            !exists(/databases/$(database)/documents/payment_receipt_hashes/$(incoming().receipt_hash)) &&
+            existsAfter(/databases/$(database)/documents/payment_receipt_hashes/$(incoming().receipt_hash))
+          ) ||
+          (
+            incoming().status == 'approved' &&
+            incoming().ai_verified == true &&
+            !exists(/databases/$(database)/documents/payment_receipt_hashes/$(incoming().receipt_hash)) &&
+            existsAfter(/databases/$(database)/documents/payment_receipt_hashes/$(incoming().receipt_hash)) &&
+            getAfter(/databases/$(database)/documents/payment_receipt_hashes/$(incoming().receipt_hash)).data.status == 'approved'
+          )
+        )
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /ads/{adId} {
+      allow get: if isAdmin() || (isValidId(adId) && isPaidUser());
+      allow list: if isAdmin() || isPaidUser();
+      allow create: if isAdmin() || (
+        isValidId(adId) && isPaidUser() && isValidAd(incoming()) &&
+        incoming().fetched_by == request.auth.uid &&
+        incoming().created_at == request.time &&
+        (!('is_top10' in incoming()) || incoming().is_top10 == false)
+      );
+      allow update: if isAdmin() || (
+        isValidId(adId) && isValidAd(incoming()) &&
+        isPaidUser() &&
+        existing().fetched_by == request.auth.uid &&
+        incoming().fetched_by == existing().fetched_by &&
+        incoming().created_at == existing().created_at &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['price', 'previous_price'])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /favorites/{favId} {
+      allow get: if isAdmin() || (isValidId(favId) && (existing().is_shared == true || (isSignedIn() && existing().uid == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(favId) && isPaidUser() && isValidFavorite(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(favId) && isPaidUser() && isValidFavorite(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(favId) && isPaidUser() && existing().uid == request.auth.uid);
+    }
+
+    match /collections/{collectionId} {
+      allow get: if isAdmin() || (isValidId(collectionId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(collectionId) && isPaidUser() && isValidCollection(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(collectionId) && isPaidUser() && isValidCollection(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(collectionId) && isPaidUser() && existing().uid == request.auth.uid);
+    }
+
+    match /followed_competitors/{competitorId} {
+      allow get: if isAdmin() || (isValidId(competitorId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(competitorId) && isPaidUser() && isValidFollowedCompetitor(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(competitorId) && isPaidUser() && isValidFollowedCompetitor(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(competitorId) && isPaidUser() && existing().uid == request.auth.uid);
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isAdmin() || (isValidId(alertId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(alertId) && isPaidUser() && isValidAlert(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(alertId) && isPaidUser() && isValidAlert(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(alertId) && isPaidUser() && existing().uid == request.auth.uid);
+    }
+
+    match /discount_codes/{codeId} {
+      allow get: if isAdmin() || (isValidId(codeId) && isSignedIn() && existing().active == true);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /ai_usage/{usageId} {
+      allow get: if isAdmin() || (isValidId(usageId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(usageId) && isPaidUser() && isValidAIUsage(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /connected_accounts/{accountId} {
+      allow get: if isAdmin() || (isValidId(accountId) && isSignedIn() && existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(accountId) && isPaidUser() && isValidConnectedAccount(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(accountId) && isPaidUser() && isValidConnectedAccount(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(accountId) && isPaidUser() && existing().uid == request.auth.uid);
+    }
+
+    match /landing_pages/{pageId} {
+      allow get: if isAdmin() || (isValidId(pageId) && (existing().published == true || (isSignedIn() && existing().uid == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(pageId) && isPaidUser() && isValidLandingPage(incoming()) &&
+        incoming().uid == request.auth.uid && incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(pageId) && isPaidUser() && isValidLandingPage(incoming()) &&
+        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(pageId) && isPaidUser() && existing().uid == request.auth.uid);
+
+      match /orders/{orderId} {
+        allow get, list: if isAdmin() || (isPaidUser() && get(/databases/$(database)/documents/landing_pages/$(pageId)).data.uid == request.auth.uid);
+        allow create: if isAdmin() || (
+          isValidId(pageId) && isValidId(orderId) &&
+          exists(/databases/$(database)/documents/landing_pages/$(pageId)) &&
+          get(/databases/$(database)/documents/landing_pages/$(pageId)).data.published == true &&
+          incoming().keys().hasAll(['customer_name', 'phone', 'city', 'quantity', 'created_at']) &&
+          incoming().keys().hasOnly(['customer_name', 'phone', 'city', 'address', 'quantity', 'created_at']) &&
+          incoming().customer_name is string && incoming().customer_name.size() >= 2 && incoming().customer_name.size() <= 100 &&
+          incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 30 &&
+          incoming().city is string && incoming().city.size() >= 2 && incoming().city.size() <= 100 &&
+          (!('address' in incoming()) || (incoming().address is string && incoming().address.size() <= 300)) &&
+          incoming().quantity is number && incoming().quantity >= 1 && incoming().quantity <= 20 &&
+          incoming().created_at == request.time
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+  }
+}

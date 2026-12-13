@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Masuk",
+    "startNow": "Mulai Sekarang",
+    "logout": "Keluar",
+    "dashboard": "Dasbor",
+    "adSearch": "Pencarian Iklan Global",
+    "searchPlaceholder": "Cari produk atau kata kunci..."
+  },
+  "search": {
+    "titleGlobal": "Pencarian iklan asli di 195+ negara",
+    "creditsNote": "Iklan tanpa batas · 50 iklan = 1 kredit · Cache = gratis",
+    "searchCountryPlaceholder": "Cari negara atau kode (ID, US, FR, BR)...",
+    "popularArabLabel": "Populer (22 negara Arab)",
+    "noCountryMatch": "Negara tidak ditemukan",
+    "searchBtn": "Cari",
+    "searching": "Mencari...",
+    "displayCurrency": "Mata Uang",
+    "currencyAuto": "Otomatis"
+  },
+  "adCard": {
+    "saveFavorite": "Simpan ke Favorit",
+    "savedFavorite": "Tersimpan ✓",
+    "followCompetitor": "Ikuti Kompetitor",
+    "followedCompetitor": "Diikuti ✓",
+    "trackPrice": "Lacak Harga",
+    "priceLogged": "Harga Tercatat ✓"
+  },
+  "common": {
+    "close": "Tutup",
+    "cancel": "Batal",
+    "save": "Simpan",
+    "sync": "Sinkron"
+  }
+}

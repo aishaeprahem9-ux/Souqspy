@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered Google Gmail user with sequential SOUQ-XXXX ID, subscription tier, Timestamp expiry, and AI credit balance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_id": { "type": "string", "maxLength": 32, "pattern": "^SOUQ-[0-9]{4,}$" },
+        "gmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "photo": { "type": "string", "maxLength": 500 },
+        "country": { "type": "string", "maxLength": 10 },
+        "plan": { "type": "string", "enum": ["NONE", "STARTER", "PRO", "AGENCY"] },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "ai_credits": { "type": "number" },
+        "ai_unlimited": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 300 },
+        "unlocked_features": { "type": "array" },
+        "locked_features": { "type": "array" },
+        "last_payment_id": { "type": "string", "maxLength": 128 },
+        "last_receipt_hash": { "type": "string", "maxLength": 64 },
+        "dialect": { "type": "string", "enum": ["egyptian", "gulf", "moroccan", "levantine"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "last_login": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "user_id", "gmail", "name", "country", "plan", "ai_credits", "created_at"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Paid subscription plan pricing across 13 currencies.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["STARTER", "PRO", "AGENCY"] },
+        "name_ar": { "type": "string", "maxLength": 80 },
+        "name_en": { "type": "string", "maxLength": 80 },
+        "enabled": { "type": "boolean" },
+        "ai_credits": { "type": "number" },
+        "prices": { "type": "object" },
+        "features_ar": { "type": "array" },
+        "features_en": { "type": "array" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name_ar", "name_en", "enabled", "ai_credits", "prices"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Paid subscription activation history with Firestore Timestamp dates.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "gmail": { "type": "string", "maxLength": 200 },
+        "plan": { "type": "string", "enum": ["STARTER", "PRO", "AGENCY"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "duration_days": { "type": "number" },
+        "starts_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["active", "expired", "cancelled"] },
+        "payment_id": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "gmail", "plan", "amount", "currency", "duration_days", "status", "created_at"]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Owner-configured dynamic payment methods shown automatically in customer checkout.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "wallet_number": { "type": "string", "maxLength": 160 },
+        "network": { "type": "string", "maxLength": 40 },
+        "instructions": { "type": "string", "maxLength": 600 },
+        "active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "wallet_number", "instructions", "active", "created_at"]
+    },
+    "PaymentReceiptHash": {
+      "title": "PaymentReceiptHash",
+      "description": "Immutable SHA-256 fingerprint index preventing duplicate payment screenshot submissions.",
+      "type": "object",
+      "properties": {
+        "hash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "status": { "type": "string", "enum": ["approved", "rejected"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hash", "status", "created_at"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support chatbot complaints escalated directly to the owner WhatsApp.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 32 },
+        "user_name": { "type": "string", "maxLength": 120 },
+        "user_gmail": { "type": "string", "maxLength": 200 },
+        "plan": { "type": "string", "maxLength": 20 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "escalated_to_owner": { "type": "boolean" },
+        "owner_whatsapp": { "type": "string", "maxLength": 30 },
+        "created_at_iso": { "type": "string", "maxLength": 64 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "user_id", "user_name", "plan", "message", "escalated_to_owner", "owner_whatsapp", "created_at_iso", "created_at"]
+    },
+    "PaymentManual": {
+      "title": "PaymentManual",
+      "description": "Payment screenshot proof stored exclusively in Cloudinary (souqspy/payments) with metadata + SHA-256 fingerprint in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 32 },
+        "user_name": { "type": "string", "maxLength": 120 },
+        "gmail": { "type": "string", "maxLength": 200 },
+        "plan": { "type": "string", "enum": ["STARTER", "PRO", "AGENCY"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "method": { "type": "string", "maxLength": 80 },
+        "method_id": { "type": "string", "maxLength": 128 },
+        "wallet_snapshot": { "type": "string", "maxLength": 160 },
+        "network_snapshot": { "type": "string", "maxLength": 40 },
+        "cloudinary_url": { "type": "string", "maxLength": 1000, "pattern": "^https://res\\.cloudinary\\.com/.*" },
+        "public_id": { "type": "string", "maxLength": 256, "pattern": "^souqspy/payments/[a-zA-Z0-9_\\-./]+$" },
+        "uploaded_at": { "type": "string", "format": "date-time" },
+        "screenshot_url": { "type": "string", "maxLength": 1000 },
+        "receipt_hash": { "type": "string", "maxLength": 64 },
+        "transfer_time": { "type": "string", "maxLength": 64 },
+        "tx_reference": { "type": "string", "maxLength": 128 },
+        "ai_verified": { "type": "boolean" },
+        "ai_reason": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "gmail", "plan", "amount", "currency", "method", "cloudinary_url", "public_id", "uploaded_at", "screenshot_url", "receipt_hash", "status", "created_at"]
+    },
+    "Ad": {
+      "title": "Ad",
+      "description": "Real Meta Ad Library ad fetched via Proxy or Apify.",
+      "type": "object",
+      "properties": {
+        "advertiser_name": { "type": "string", "maxLength": 200 },
+        "ad_text": { "type": "string", "maxLength": 5000 },
+        "media_url": { "type": "string", "maxLength": 1200 },
+        "media_type": { "type": "string", "enum": ["image", "video"] },
+        "country": { "type": "string", "maxLength": 10 },
+        "platform": { "type": "string", "enum": ["Facebook", "Instagram", "TikTok"] },
+        "start_date": { "type": "string", "maxLength": 64 },
+        "days_running": { "type": "number" },
+        "ad_library_url": { "type": "string", "maxLength": 1000 },
+        "price": { "type": "number" },
+        "previous_price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "cod_detected": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 64 },
+        "dialect": { "type": "string", "maxLength": 32 },
+        "video_type": { "type": "string", "enum": ["UGC", "Animation", "Review", "Unboxing", "Static"] },
+        "is_top10": { "type": "boolean" },
+        "top10_region": { "type": "string", "maxLength": 32 },
+        "source": { "type": "string", "enum": ["proxy", "apify"] },
+        "fetched_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["advertiser_name", "ad_text", "country", "platform", "start_date", "days_running", "ad_library_url", "fetched_by", "created_at"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Saved real ad in user collection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "collection_name": { "type": "string", "maxLength": 100 },
+        "ad_id": { "type": "string", "maxLength": 128 },
+        "advertiser_name": { "type": "string", "maxLength": 200 },
+        "ad_text": { "type": "string", "maxLength": 2000 },
+        "media_url": { "type": "string", "maxLength": 1200 },
+        "country": { "type": "string", "maxLength": 10 },
+        "ad_library_url": { "type": "string", "maxLength": 1000 },
+        "is_shared": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "collection_name", "ad_id", "created_at"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Competitor tracking alert for real new ads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "competitor_name": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 10 },
+        "last_ad_count": { "type": "number" },
+        "new_ads_found": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "competitor_name", "country", "created_at"]
+    },
+    "DiscountCode": {
+      "title": "DiscountCode",
+      "description": "Admin-managed promotional discount codes.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "discount_percent": { "type": "number" },
+        "expires_at": { "type": "string", "maxLength": 64 },
+        "max_uses": { "type": "number" },
+        "used_count": { "type": "number" },
+        "active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discount_percent", "expires_at", "max_uses", "active", "created_at"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Admin audit trail.",
+      "type": "object",
+      "properties": {
+        "actor_gmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 120 },
+        "target": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor_gmail", "action", "target", "created_at"]
+    },
+    "AIUsage": {
+      "title": "AIUsage",
+      "description": "CoArena AI usage log per model and feature.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "user_gmail": { "type": "string", "maxLength": 200 },
+        "feature": { "type": "string", "maxLength": 100 },
+        "ai_used": { "type": "string", "enum": ["gemini-3-8-flash", "deepseek-v4-1-flash-1017", "gpt-6-luna", "ergo-1-0", "failed"] },
+        "tokens": { "type": "number" },
+        "cost": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "fallback", "error"] },
+        "dialect": { "type": "string", "maxLength": 32 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "user_gmail", "feature", "ai_used", "tokens", "cost", "status", "created_at"]
+    },
+    "ConnectedAccount": {
+      "title": "ConnectedAccount",
+      "description": "Tracked competitor store or campaign account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "account_name": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 10 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "platform", "account_name", "country", "created_at"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform admin settings (Admin Gmail & WhatsApp number).",
+      "type": "object",
+      "properties": {
+        "admin_gmail": { "type": "string", "maxLength": 200 },
+        "whatsapp_number": { "type": "string", "maxLength": 30 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admin_gmail", "whatsapp_number"]
+    },
+    "LandingPage": {
+      "title": "LandingPage",
+      "description": "Generated Arabic COD landing page.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "product_name": { "type": "string", "maxLength": 200 },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "dialect": { "type": "string", "maxLength": 32 },
+        "headline": { "type": "string", "maxLength": 300 },
+        "subheadline": { "type": "string", "maxLength": 500 },
+        "benefits": { "type": "array" },
+        "cta_text": { "type": "string", "maxLength": 120 },
+        "template": { "type": "string", "maxLength": 40 },
+        "image_url": { "type": "string", "maxLength": 1200 },
+        "published": { "type": "boolean" },
+        "orders_count": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "product_name", "price", "currency", "headline", "published", "created_at"]
+    },
+    "Collection": {
+      "title": "Collection",
+      "description": "User-created favorite ad collection folder.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "created_at"]
+    },
+    "FollowedCompetitor": {
+      "title": "FollowedCompetitor",
+      "description": "Competitor store followed by a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "competitor_name": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 10 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "competitor_name", "country", "created_at"]
+    },
+    "UserCounter": {
+      "title": "UserCounter",
+      "description": "Atomic sequence counter for generating permanent SOUQ-XXXX IDs.",
+      "type": "object",
+      "properties": {
+        "next_seq": { "type": "number" },
+        "last_uid": { "type": "string", "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["next_seq"]
+    },
+    "PendingActivation": {
+      "title": "PendingActivation",
+      "description": "Admin-preprovisioned user account waiting for first Google Sign-In claim.",
+      "type": "object",
+      "properties": {
+        "gmail": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 10 },
+        "dialect": { "type": "string", "enum": ["egyptian", "gulf", "moroccan", "levantine"] },
+        "user_id": { "type": "string", "maxLength": 32 },
+        "plan": { "type": "string", "enum": ["NONE", "STARTER", "PRO", "AGENCY"] },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "ai_credits": { "type": "number" },
+        "ai_unlimited": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "source_doc_id": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gmail", "user_id", "plan", "ai_credits"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles and subscription metadata" },
+    "/counters/{counterId}": { "schema": { "$ref": "#/entities/UserCounter" }, "description": "Sequential ID counter for SOUQ-XXXX" },
+    "/pending_activations/{emailKey}": { "schema": { "$ref": "#/entities/PendingActivation" }, "description": "Pre-provisioned accounts by Admin" },
+    "/plans/{planId}": { "schema": { "$ref": "#/entities/Plan" }, "description": "Paid subscription tier definitions" },
+    "/payment_methods/{methodId}": { "schema": { "$ref": "#/entities/PaymentMethod" }, "description": "Owner-configured dynamic payment methods" },
+    "/payment_receipt_hashes/{hashId}": { "schema": { "$ref": "#/entities/PaymentReceiptHash" }, "description": "Duplicate receipt SHA-256 fingerprint lock" },
+    "/support_tickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Customer support chatbot complaints escalated to owner WhatsApp" },
+    "/subscriptions/{subId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "Activated paid subscriptions" },
+    "/payments_manual/{paymentId}": { "schema": { "$ref": "#/entities/PaymentManual" }, "description": "Manual WhatsApp payment proofs" },
+    "/ads/{adId}": { "schema": { "$ref": "#/entities/Ad" }, "description": "Real ads scraped via Proxy/Apify" },
+    "/favorites/{favId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "User saved ad collections" },
+    "/collections/{collectionId}": { "schema": { "$ref": "#/entities/Collection" }, "description": "User-created favorite collections" },
+    "/followed_competitors/{competitorId}": { "schema": { "$ref": "#/entities/FollowedCompetitor" }, "description": "Competitors followed by the user" },
+    "/alerts/{alertId}": { "schema": { "$ref": "#/entities/Alert" }, "description": "Competitor alert watchers" },
+    "/discount_codes/{codeId}": { "schema": { "$ref": "#/entities/DiscountCode" }, "description": "Discount promo codes" },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Admin audit trail" },
+    "/ai_usage/{usageId}": { "schema": { "$ref": "#/entities/AIUsage" }, "description": "CoArena AI usage and cost logs" },
+    "/connected_accounts/{accountId}": { "schema": { "$ref": "#/entities/ConnectedAccount" }, "description": "Tracked competitor accounts" },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/PlatformSetting" }, "description": "Platform admin contact settings" },
+    "/landing_pages/{pageId}": { "schema": { "$ref": "#/entities/LandingPage" }, "description": "Published COD landing pages" }
+  }
+}

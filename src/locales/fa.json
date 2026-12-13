@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "ورود",
+    "startNow": "شروع کنید",
+    "logout": "خروج",
+    "dashboard": "داشبورد",
+    "adSearch": "جستجوی جهانی تبلیغات",
+    "searchPlaceholder": "جستجوی محصول یا کلمه کلیدی..."
+  },
+  "search": {
+    "titleGlobal": "جستجوی واقعی تبلیغات در بیش از 195 کشور",
+    "creditsNote": "تبلیغات نامحدود · هر 50 تبلیغ = 1 اعتبار · کش = رایگان",
+    "searchCountryPlaceholder": "جستجوی کشور یا کد (IR, US, FR, BR)...",
+    "popularArabLabel": "محبوب (22 کشور عربی)",
+    "noCountryMatch": "کشوری پیدا نشد",
+    "searchBtn": "جستجو",
+    "searching": "در حال جستجو...",
+    "displayCurrency": "ارز نمایشی",
+    "currencyAuto": "خودکار"
+  },
+  "adCard": {
+    "saveFavorite": "ذخیره در علاقه‌مندی",
+    "savedFavorite": "ذخیره شد ✓",
+    "followCompetitor": "دنبال کردن رقیب",
+    "followedCompetitor": "دنبال می‌شود ✓",
+    "trackPrice": "ردیابی قیمت",
+    "priceLogged": "قیمت ثبت شد ✓"
+  },
+  "common": {
+    "close": "بستن",
+    "cancel": "لغو",
+    "save": "ذخیره",
+    "sync": "همگام‌سازی"
+  }
+}

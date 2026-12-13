@@ -1,0 +1,532 @@
+import { ARAB_COUNTRIES, type ArabCountry } from './arabCountries';
+
+export type GlobalRegionId =
+  | 'popular_arab'
+  | 'middle_east'
+  | 'africa'
+  | 'europe'
+  | 'asia'
+  | 'north_america'
+  | 'south_america'
+  | 'oceania';
+
+export interface GlobalCountry {
+  code: string;
+  flag: string;
+  nameAr: string;
+  nameEn: string;
+  currency: string;
+  region: GlobalRegionId;
+  isArab?: boolean;
+  isEurozone?: boolean;
+  dialect?: ArabCountry['dialect'];
+}
+
+export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
+  popular_arab: {
+    ar: 'الأكثر طلباً (الدول العربية 22)',
+    en: 'Most Popular (22 Arab Countries)',
+    fr: 'Les plus populaires (22 pays arabes)',
+    es: 'Más populares (22 países árabes)',
+    pt: 'Mais populares (22 países árabes)',
+    tr: 'En Popüler (22 Arap Ülkesi)',
+  },
+  middle_east: {
+    ar: 'الشرق الأوسط',
+    en: 'Middle East',
+    fr: 'Moyen-Orient',
+    es: 'Medio Oriente',
+    pt: 'Oriente Médio',
+    tr: 'Orta Doğu',
+  },
+  africa: {
+    ar: 'أفريقيا',
+    en: 'Africa',
+    fr: 'Afrique',
+    es: 'África',
+    pt: 'África',
+    tr: 'Afrika',
+  },
+  europe: {
+    ar: 'أوروبا',
+    en: 'Europe',
+    fr: 'Europe',
+    es: 'Europa',
+    pt: 'Europa',
+    tr: 'Avrupa',
+  },
+  asia: {
+    ar: 'آسيا',
+    en: 'Asia',
+    fr: 'Asie',
+    es: 'Asia',
+    pt: 'Ásia',
+    tr: 'Asya',
+  },
+  north_america: {
+    ar: 'أمريكا الشمالية',
+    en: 'North America',
+    fr: 'Amérique du Nord',
+    es: 'América del Norte',
+    pt: 'América do Norte',
+    tr: 'Kuzey Amerika',
+  },
+  south_america: {
+    ar: 'أمريكا الجنوبية',
+    en: 'South America',
+    fr: 'Amérique du Sud',
+    es: 'América del Sur',
+    pt: 'América do Sul',
+    tr: 'Güney Amerika',
+  },
+  oceania: {
+    ar: 'أوقيانوسيا',
+    en: 'Oceania',
+    fr: 'Océanie',
+    es: 'Oceanía',
+    pt: 'Oceania',
+    tr: 'Okyanusya',
+  },
+};
+
+function codeToFlag(code: string): string {
+  const upper = code.toUpperCase();
+  if (upper.length !== 2) return '🌍';
+  const a = 0x1f1e6 + upper.charCodeAt(0) - 65;
+  const b = 0x1f1e6 + upper.charCodeAt(1) - 65;
+  return String.fromCodePoint(a, b);
+}
+
+const EUROZONE_CODES = new Set([
+  'AT', 'BE', 'HR', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE',
+  'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PT', 'SK', 'SI', 'ES',
+]);
+
+// All 22 Arab countries at the top as "Most Popular"
+const POPULAR_ARAB_COUNTRIES: GlobalCountry[] = ARAB_COUNTRIES.map((c) => ({
+  code: c.code,
+  flag: c.flag,
+  nameAr: c.nameAr,
+  nameEn: c.nameEn,
+  currency: c.currency,
+  region: 'popular_arab',
+  isArab: true,
+  dialect: c.dialect,
+}));
+
+// Tuple format: [ISO2, English Name, Arabic Name, Currency, Region]
+const REST_OF_WORLD_TUPLES: ReadonlyArray<[string, string, string, string, GlobalRegionId]> = [
+  // Middle East (non-Arab League)
+  ['TR', 'Turkey', 'تركيا', 'USD', 'middle_east'],
+  ['IR', 'Iran', 'إيران', 'USD', 'middle_east'],
+  ['CY', 'Cyprus', 'قبرص', 'EUR', 'middle_east'],
+  ['IL', 'Israel', 'إسرائيل', 'USD', 'middle_east'],
+  ['GE', 'Georgia', 'جورجيا', 'USD', 'middle_east'],
+  ['AM', 'Armenia', 'أرمينيا', 'USD', 'middle_east'],
+  ['AZ', 'Azerbaijan', 'أذربيجان', 'USD', 'middle_east'],
+
+  // Africa (non-Arab League)
+  ['NG', 'Nigeria', 'نيجيريا', 'USD', 'africa'],
+  ['ZA', 'South Africa', 'جنوب أفريقيا', 'USD', 'africa'],
+  ['KE', 'Kenya', 'كينيا', 'USD', 'africa'],
+  ['GH', 'Ghana', 'غانا', 'USD', 'africa'],
+  ['ET', 'Ethiopia', 'إثيوبيا', 'USD', 'africa'],
+  ['TZ', 'Tanzania', 'تنزانيا', 'USD', 'africa'],
+  ['UG', 'Uganda', 'أوغندا', 'USD', 'africa'],
+  ['SN', 'Senegal', 'السنغال', 'USD', 'africa'],
+  ['CI', 'Ivory Coast', 'ساحل العاج', 'USD', 'africa'],
+  ['CM', 'Cameroon', 'الكاميرون', 'USD', 'africa'],
+  ['AO', 'Angola', 'أنغولا', 'USD', 'africa'],
+  ['MZ', 'Mozambique', 'موزمبيق', 'USD', 'africa'],
+  ['ZW', 'Zimbabwe', 'زيمبابوي', 'USD', 'africa'],
+  ['ZM', 'Zambia', 'زامبيا', 'USD', 'africa'],
+  ['RW', 'Rwanda', 'رواندا', 'USD', 'africa'],
+  ['BI', 'Burundi', 'بوروندي', 'USD', 'africa'],
+  ['CD', 'DR Congo', 'الكونغو الديمقراطية', 'USD', 'africa'],
+  ['CG', 'Republic of the Congo', 'الكونغو', 'USD', 'africa'],
+  ['GA', 'Gabon', 'الغابون', 'USD', 'africa'],
+  ['GQ', 'Equatorial Guinea', 'غينيا الاستوائية', 'USD', 'africa'],
+  ['CF', 'Central African Republic', 'أفريقيا الوسطى', 'USD', 'africa'],
+  ['TD', 'Chad', 'تشاد', 'USD', 'africa'],
+  ['NE', 'Niger', 'النيجر', 'USD', 'africa'],
+  ['ML', 'Mali', 'مالي', 'USD', 'africa'],
+  ['BF', 'Burkina Faso', 'بوركينا فاسو', 'USD', 'africa'],
+  ['GN', 'Guinea', 'غينيا', 'USD', 'africa'],
+  ['GW', 'Guinea-Bissau', 'غينيا بيساو', 'USD', 'africa'],
+  ['SL', 'Sierra Leone', 'سيراليون', 'USD', 'africa'],
+  ['LR', 'Liberia', 'ليبيريا', 'USD', 'africa'],
+  ['TG', 'Togo', 'توغو', 'USD', 'africa'],
+  ['BJ', 'Benin', 'بنين', 'USD', 'africa'],
+  ['GM', 'Gambia', 'غامبيا', 'USD', 'africa'],
+  ['CV', 'Cape Verde', 'الرأس الأخضر', 'USD', 'africa'],
+  ['ST', 'Sao Tome and Principe', 'ساو تومي وبرينسيبي', 'USD', 'africa'],
+  ['ER', 'Eritrea', 'إريتريا', 'USD', 'africa'],
+  ['SS', 'South Sudan', 'جنوب السودان', 'USD', 'africa'],
+  ['MW', 'Malawi', 'ملاوي', 'USD', 'africa'],
+  ['NA', 'Namibia', 'ناميبيا', 'USD', 'africa'],
+  ['BW', 'Botswana', 'بوتسوانا', 'USD', 'africa'],
+  ['LS', 'Lesotho', 'ليسوتو', 'USD', 'africa'],
+  ['SZ', 'Eswatini', 'إسواتيني', 'USD', 'africa'],
+  ['MG', 'Madagascar', 'مدغشقر', 'USD', 'africa'],
+  ['MU', 'Mauritius', 'موريشيوس', 'USD', 'africa'],
+  ['SC', 'Seychelles', 'سيشل', 'USD', 'africa'],
+
+  // Europe
+  ['GB', 'United Kingdom', 'المملكة المتحدة', 'USD', 'europe'],
+  ['FR', 'France', 'فرنسا', 'EUR', 'europe'],
+  ['DE', 'Germany', 'ألمانيا', 'EUR', 'europe'],
+  ['ES', 'Spain', 'إسبانيا', 'EUR', 'europe'],
+  ['IT', 'Italy', 'إيطاليا', 'EUR', 'europe'],
+  ['NL', 'Netherlands', 'هولندا', 'EUR', 'europe'],
+  ['BE', 'Belgium', 'بلجيكا', 'EUR', 'europe'],
+  ['PT', 'Portugal', 'البرتغال', 'EUR', 'europe'],
+  ['PL', 'Poland', 'بولندا', 'USD', 'europe'],
+  ['SE', 'Sweden', 'السويد', 'USD', 'europe'],
+  ['NO', 'Norway', 'النرويج', 'USD', 'europe'],
+  ['DK', 'Denmark', 'الدنمارك', 'USD', 'europe'],
+  ['FI', 'Finland', 'فنلندا', 'EUR', 'europe'],
+  ['CH', 'Switzerland', 'سويسرا', 'USD', 'europe'],
+  ['AT', 'Austria', 'النمسا', 'EUR', 'europe'],
+  ['IE', 'Ireland', 'أيرلندا', 'EUR', 'europe'],
+  ['GR', 'Greece', 'اليونان', 'EUR', 'europe'],
+  ['RO', 'Romania', 'رومانيا', 'USD', 'europe'],
+  ['CZ', 'Czechia', 'التشيك', 'USD', 'europe'],
+  ['HU', 'Hungary', 'المجر', 'USD', 'europe'],
+  ['SK', 'Slovakia', 'سلوفاكيا', 'EUR', 'europe'],
+  ['BG', 'Bulgaria', 'بلغاريا', 'USD', 'europe'],
+  ['HR', 'Croatia', 'كرواتيا', 'EUR', 'europe'],
+  ['SI', 'Slovenia', 'سلوفينيا', 'EUR', 'europe'],
+  ['RS', 'Serbia', 'صربيا', 'USD', 'europe'],
+  ['BA', 'Bosnia and Herzegovina', 'البوسنة والهرسك', 'USD', 'europe'],
+  ['ME', 'Montenegro', 'الجبل الأسود', 'EUR', 'europe'],
+  ['MK', 'North Macedonia', 'مقدونيا الشمالية', 'USD', 'europe'],
+  ['AL', 'Albania', 'ألبانيا', 'USD', 'europe'],
+  ['XK', 'Kosovo', 'كوسوفو', 'EUR', 'europe'],
+  ['UA', 'Ukraine', 'أوكرانيا', 'USD', 'europe'],
+  ['BY', 'Belarus', 'بيلاروسيا', 'USD', 'europe'],
+  ['RU', 'Russia', 'روسيا', 'USD', 'europe'],
+  ['MD', 'Moldova', 'مولدوفا', 'USD', 'europe'],
+  ['EE', 'Estonia', 'إستونيا', 'EUR', 'europe'],
+  ['LV', 'Latvia', 'لاتفيا', 'EUR', 'europe'],
+  ['LT', 'Lithuania', 'ليتوانيا', 'EUR', 'europe'],
+  ['LU', 'Luxembourg', 'لوكسمبورغ', 'EUR', 'europe'],
+  ['MT', 'Malta', 'مالطا', 'EUR', 'europe'],
+  ['IS', 'Iceland', 'آيسلندا', 'USD', 'europe'],
+  ['AD', 'Andorra', 'أندورا', 'EUR', 'europe'],
+  ['MC', 'Monaco', 'موناكو', 'EUR', 'europe'],
+  ['LI', 'Liechtenstein', 'ليختنشتاين', 'USD', 'europe'],
+  ['SM', 'San Marino', 'سان مارينو', 'EUR', 'europe'],
+  ['VA', 'Vatican City', 'الفاتيكان', 'EUR', 'europe'],
+
+  // Asia
+  ['CN', 'China', 'الصين', 'USD', 'asia'],
+  ['IN', 'India', 'الهند', 'USD', 'asia'],
+  ['ID', 'Indonesia', 'إندونيسيا', 'USD', 'asia'],
+  ['PK', 'Pakistan', 'باكستان', 'USD', 'asia'],
+  ['BD', 'Bangladesh', 'بنغلاديش', 'USD', 'asia'],
+  ['JP', 'Japan', 'اليابان', 'USD', 'asia'],
+  ['KR', 'South Korea', 'كوريا الجنوبية', 'USD', 'asia'],
+  ['KP', 'North Korea', 'كوريا الشمالية', 'USD', 'asia'],
+  ['VN', 'Vietnam', 'فيتنام', 'USD', 'asia'],
+  ['TH', 'Thailand', 'تايلاند', 'USD', 'asia'],
+  ['MY', 'Malaysia', 'ماليزيا', 'USD', 'asia'],
+  ['PH', 'Philippines', 'الفلبين', 'USD', 'asia'],
+  ['SG', 'Singapore', 'سنغافورة', 'USD', 'asia'],
+  ['TW', 'Taiwan', 'تايوان', 'USD', 'asia'],
+  ['HK', 'Hong Kong', 'هونغ كونغ', 'USD', 'asia'],
+  ['MM', 'Myanmar', 'ميانمار', 'USD', 'asia'],
+  ['KH', 'Cambodia', 'كمبوديا', 'USD', 'asia'],
+  ['LA', 'Laos', 'لاوس', 'USD', 'asia'],
+  ['BN', 'Brunei', 'بروناي', 'USD', 'asia'],
+  ['LK', 'Sri Lanka', 'سريلانكا', 'USD', 'asia'],
+  ['NP', 'Nepal', 'نيبال', 'USD', 'asia'],
+  ['BT', 'Bhutan', 'بوتان', 'USD', 'asia'],
+  ['MV', 'Maldives', 'المالديف', 'USD', 'asia'],
+  ['AF', 'Afghanistan', 'أفغانستان', 'USD', 'asia'],
+  ['KZ', 'Kazakhstan', 'كازاخستان', 'USD', 'asia'],
+  ['UZ', 'Uzbekistan', 'أوزبكستان', 'USD', 'asia'],
+  ['TM', 'Turkmenistan', 'تركمانستان', 'USD', 'asia'],
+  ['KG', 'Kyrgyzstan', 'قيرغيزستان', 'USD', 'asia'],
+  ['TJ', 'Tajikistan', 'طاجيكستان', 'USD', 'asia'],
+  ['MN', 'Mongolia', 'منغوليا', 'USD', 'asia'],
+  ['TL', 'Timor-Leste', 'تيمور الشرقية', 'USD', 'asia'],
+
+  // North America
+  ['US', 'United States', 'الولايات المتحدة', 'USD', 'north_america'],
+  ['CA', 'Canada', 'كندا', 'USD', 'north_america'],
+  ['MX', 'Mexico', 'المكسيك', 'USD', 'north_america'],
+  ['GT', 'Guatemala', 'غواتيمالا', 'USD', 'north_america'],
+  ['BZ', 'Belize', 'بليز', 'USD', 'north_america'],
+  ['HN', 'Honduras', 'هندوراس', 'USD', 'north_america'],
+  ['SV', 'El Salvador', 'السلفادور', 'USD', 'north_america'],
+  ['NI', 'Nicaragua', 'نيكاراغوا', 'USD', 'north_america'],
+  ['CR', 'Costa Rica', 'كوستاريكا', 'USD', 'north_america'],
+  ['PA', 'Panama', 'بنما', 'USD', 'north_america'],
+  ['CU', 'Cuba', 'كوبا', 'USD', 'north_america'],
+  ['JM', 'Jamaica', 'جامايكا', 'USD', 'north_america'],
+  ['HT', 'Haiti', 'هايتي', 'USD', 'north_america'],
+  ['DO', 'Dominican Republic', 'جمهورية الدومينيكان', 'USD', 'north_america'],
+  ['BS', 'Bahamas', 'الباهاما', 'USD', 'north_america'],
+  ['BB', 'Barbados', 'بربادوس', 'USD', 'north_america'],
+  ['TT', 'Trinidad and Tobago', 'ترينيداد وتوباغو', 'USD', 'north_america'],
+  ['LC', 'Saint Lucia', 'سانت لوسيا', 'USD', 'north_america'],
+  ['GD', 'Grenada', 'غرينادا', 'USD', 'north_america'],
+  ['VC', 'Saint Vincent and the Grenadines', 'سانت فنسنت', 'USD', 'north_america'],
+  ['AG', 'Antigua and Barbuda', 'أنتيغوا وباربودا', 'USD', 'north_america'],
+  ['DM', 'Dominica', 'دومينيكا', 'USD', 'north_america'],
+  ['KN', 'Saint Kitts and Nevis', 'سانت كيتس ونيفيس', 'USD', 'north_america'],
+
+  // South America
+  ['BR', 'Brazil', 'البرازيل', 'USD', 'south_america'],
+  ['AR', 'Argentina', 'الأرجنتين', 'USD', 'south_america'],
+  ['CO', 'Colombia', 'كولومبيا', 'USD', 'south_america'],
+  ['CL', 'Chile', 'تشيلي', 'USD', 'south_america'],
+  ['PE', 'Peru', 'بيرو', 'USD', 'south_america'],
+  ['VE', 'Venezuela', 'فنزويلا', 'USD', 'south_america'],
+  ['EC', 'Ecuador', 'الإكوادور', 'USD', 'south_america'],
+  ['BO', 'Bolivia', 'بوليفيا', 'USD', 'south_america'],
+  ['PY', 'Paraguay', 'باراغواي', 'USD', 'south_america'],
+  ['UY', 'Uruguay', 'أوروغواي', 'USD', 'south_america'],
+  ['GY', 'Guyana', 'غيانا', 'USD', 'south_america'],
+  ['SR', 'Suriname', 'سورينام', 'USD', 'south_america'],
+
+  // Oceania
+  ['AU', 'Australia', 'أستراليا', 'USD', 'oceania'],
+  ['NZ', 'New Zealand', 'نيوزيلندا', 'USD', 'oceania'],
+  ['PG', 'Papua New Guinea', 'بابوا غينيا الجديدة', 'USD', 'oceania'],
+  ['FJ', 'Fiji', 'فيجي', 'USD', 'oceania'],
+  ['SB', 'Solomon Islands', 'جزر سليمان', 'USD', 'oceania'],
+  ['VU', 'Vanuatu', 'فانواتو', 'USD', 'oceania'],
+  ['WS', 'Samoa', 'ساموا', 'USD', 'oceania'],
+  ['TO', 'Tonga', 'تونغا', 'USD', 'oceania'],
+  ['KI', 'Kiribati', 'كيريباتي', 'USD', 'oceania'],
+  ['FM', 'Micronesia', 'ميكرونيزيا', 'USD', 'oceania'],
+  ['MH', 'Marshall Islands', 'جزر مارشال', 'USD', 'oceania'],
+  ['PW', 'Palau', 'بالاو', 'USD', 'oceania'],
+  ['NR', 'Nauru', 'ناورو', 'USD', 'oceania'],
+  ['TV', 'Tuvalu', 'توفالو', 'USD', 'oceania'],
+];
+
+export const GLOBAL_COUNTRIES: readonly GlobalCountry[] = [
+  ...POPULAR_ARAB_COUNTRIES,
+  ...REST_OF_WORLD_TUPLES.map(([code, nameEn, nameAr, currency, region]) => ({
+    code,
+    flag: codeToFlag(code),
+    nameEn,
+    nameAr,
+    currency,
+    region,
+    isArab: false,
+    isEurozone: EUROZONE_CODES.has(code),
+  })),
+];
+
+export const GLOBAL_COUNTRY_MAP = new Map<string, GlobalCountry>(
+  GLOBAL_COUNTRIES.map((c) => [c.code, c])
+);
+
+export const REGION_ORDER: readonly GlobalRegionId[] = [
+  'popular_arab',
+  'middle_east',
+  'africa',
+  'europe',
+  'asia',
+  'north_america',
+  'south_america',
+  'oceania',
+];
+
+export function isValidIsoCountryCode(code: string): boolean {
+  const upper = (code || '').trim().toUpperCase();
+  return GLOBAL_COUNTRY_MAP.has(upper);
+}
+
+export function getGlobalCountry(code: string): GlobalCountry {
+  const upper = (code || '').trim().toUpperCase();
+  return GLOBAL_COUNTRY_MAP.get(upper) || GLOBAL_COUNTRIES[0];
+}
+
+export function getGlobalCountriesGrouped(): Array<{ region: GlobalRegionId; countries: GlobalCountry[] }> {
+  return REGION_ORDER.map((region) => ({
+    region,
+    countries: GLOBAL_COUNTRIES.filter((c) => c.region === region),
+  })).filter((g) => g.countries.length > 0);
+}
+
+export function searchGlobalCountries(query: string): GlobalCountry[] {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return [...GLOBAL_COUNTRIES];
+  return GLOBAL_COUNTRIES.filter(
+    (c) =>
+      c.code.toLowerCase().includes(q) ||
+      c.nameEn.toLowerCase().includes(q) ||
+      c.nameAr.includes(q)
+  );
+}
+
+// =========================================================================
+// Display-Only Currency Conversion (NEVER mutates database prices)
+// =========================================================================
+export type DisplayCurrency = 'EGP' | 'USD' | 'EUR';
+
+export const DISPLAY_FX_RATES_EGP = {
+  EGP: 1,
+  USD: 48, // 1 USD = 48 EGP
+  EUR: 52, // 1 EUR = 52 EGP
+} as const;
+
+export function getAutoDisplayCurrency(countryCode: string): DisplayCurrency {
+  const country = getGlobalCountry(countryCode);
+  if (country.isArab || country.code === 'EG') return 'EGP';
+  if (country.isEurozone || country.currency === 'EUR') return 'EUR';
+  return 'USD';
+}
+
+export function convertDisplayAmount(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: DisplayCurrency
+): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const from = (fromCurrency || 'EGP').toUpperCase();
+  if (from === toCurrency) return Math.round(amount * 100) / 100;
+
+  let amountInEgp = amount;
+  if (from === 'USD') amountInEgp = amount * DISPLAY_FX_RATES_EGP.USD;
+  else if (from === 'EUR') amountInEgp = amount * DISPLAY_FX_RATES_EGP.EUR;
+  else if (from === 'SAR') amountInEgp = amount * (DISPLAY_FX_RATES_EGP.USD / 3.75);
+  else if (from === 'AED') amountInEgp = amount * (DISPLAY_FX_RATES_EGP.USD / 3.67);
+
+  if (toCurrency === 'EGP') return Math.round(amountInEgp);
+  if (toCurrency === 'USD') return Math.round((amountInEgp / DISPLAY_FX_RATES_EGP.USD) * 100) / 100;
+  return Math.round((amountInEgp / DISPLAY_FX_RATES_EGP.EUR) * 100) / 100;
+}
+
+export function formatDisplayPrice(
+  amount: number,
+  fromCurrency: string,
+  targetCurrency: DisplayCurrency
+): string {
+  const converted = convertDisplayAmount(amount, fromCurrency, targetCurrency);
+  return `${converted.toLocaleString('en-US')} ${targetCurrency}`;
+}
+
+export function getRegionLabel(region: GlobalRegionId, lang: string): string {
+  const entry = REGION_LABELS[region];
+  return entry[lang] || entry.en;
+}
+
+export const GLOBAL_FX_PER_USD: Record<string, number> = {
+  USD: 1,
+  EUR: 0.92,
+  GBP: 0.79,
+  EGP: 48,
+  SAR: 3.75,
+  AED: 3.67,
+  KWD: 0.31,
+  QAR: 3.64,
+  BHD: 0.38,
+  OMR: 0.38,
+  MAD: 10.0,
+  DZD: 135,
+  TND: 3.1,
+  JOD: 0.71,
+  IQD: 1310,
+  TRY: 34,
+  BRL: 5.7,
+  CAD: 1.38,
+  AUD: 1.52,
+  MXN: 19.5,
+  ARS: 980,
+  CLP: 940,
+  COP: 4200,
+  PEN: 3.75,
+  INR: 84,
+  IDR: 15800,
+  PKR: 278,
+  BDT: 120,
+  PHP: 58,
+  VND: 25300,
+  THB: 34,
+  MYR: 4.4,
+  SGD: 1.33,
+  JPY: 153,
+  KRW: 1380,
+  CNY: 7.2,
+  NGN: 1650,
+  ZAR: 18,
+  KES: 129,
+  GHS: 16,
+  CHF: 0.88,
+  SEK: 10.6,
+  NOK: 10.9,
+  DKK: 6.86,
+  PLN: 4.0,
+  CZK: 23.2,
+  HUF: 370,
+  RON: 4.6,
+  RUB: 96,
+  NZD: 1.66,
+};
+
+const COUNTRY_LOCAL_CURRENCY_OVERRIDE: Record<string, string> = {
+  GB: 'GBP',
+  BR: 'BRL',
+  CA: 'CAD',
+  AU: 'AUD',
+  NZ: 'NZD',
+  MX: 'MXN',
+  AR: 'ARS',
+  CL: 'CLP',
+  CO: 'COP',
+  PE: 'PEN',
+  JP: 'JPY',
+  KR: 'KRW',
+  CN: 'CNY',
+  IN: 'INR',
+  ID: 'IDR',
+  PK: 'PKR',
+  BD: 'BDT',
+  PH: 'PHP',
+  VN: 'VND',
+  TH: 'THB',
+  MY: 'MYR',
+  SG: 'SGD',
+  TR: 'TRY',
+  NG: 'NGN',
+  ZA: 'ZAR',
+  KE: 'KES',
+  GH: 'GHS',
+  CH: 'CHF',
+  SE: 'SEK',
+  NO: 'NOK',
+  DK: 'DKK',
+  PL: 'PLN',
+  CZ: 'CZK',
+  HU: 'HUF',
+  RO: 'RON',
+  RU: 'RUB',
+};
+
+export function getLocalCurrencyForCountry(countryCode: string): string {
+  const upper = (countryCode || '').trim().toUpperCase();
+  if (COUNTRY_LOCAL_CURRENCY_OVERRIDE[upper]) return COUNTRY_LOCAL_CURRENCY_OVERRIDE[upper];
+  const country = getGlobalCountry(upper);
+  return country.currency || 'USD';
+}
+
+export function convertGlobalCurrency(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: string
+): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const from = (fromCurrency || 'USD').toUpperCase();
+  const to = (toCurrency || 'USD').toUpperCase();
+  if (from === to) return Math.round(amount * 100) / 100;
+  const fromRate = GLOBAL_FX_PER_USD[from] || 1;
+  const toRate = GLOBAL_FX_PER_USD[to] || 1;
+  const inUsd = amount / fromRate;
+  return Math.round(inUsd * toRate * 100) / 100;
+}
+

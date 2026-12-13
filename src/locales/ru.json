@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Войти",
+    "startNow": "Начать",
+    "logout": "Выйти",
+    "dashboard": "Панель",
+    "adSearch": "Глобальный поиск рекламы",
+    "searchPlaceholder": "Поиск товара или ключевого слова..."
+  },
+  "search": {
+    "titleGlobal": "Реальный поиск рекламы в 195+ странах",
+    "creditsNote": "Безлимит объявлений · 50 объявлений = 1 кредит · Кэш = бесплатно",
+    "searchCountryPlaceholder": "Поиск страны или кода (US, RU, DE, BR)...",
+    "popularArabLabel": "Популярные (22 арабские страны)",
+    "noCountryMatch": "Страна не найдена",
+    "searchBtn": "Найти",
+    "searching": "Поиск...",
+    "displayCurrency": "Валюта",
+    "currencyAuto": "Авто"
+  },
+  "adCard": {
+    "saveFavorite": "В избранное",
+    "savedFavorite": "Сохранено ✓",
+    "followCompetitor": "Следить за конкурентом",
+    "followedCompetitor": "Отслеживается ✓",
+    "trackPrice": "Следить за ценой",
+    "priceLogged": "Цена сохранена ✓"
+  },
+  "common": {
+    "close": "Закрыть",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "sync": "Синхронизация"
+  }
+}

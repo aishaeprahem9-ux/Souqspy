@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Đăng nhập",
+    "startNow": "Bắt đầu ngay",
+    "logout": "Đăng xuất",
+    "dashboard": "Bảng điều khiển",
+    "adSearch": "Tìm quảng cáo toàn cầu",
+    "searchPlaceholder": "Tìm sản phẩm hoặc từ khóa..."
+  },
+  "search": {
+    "titleGlobal": "Tìm kiếm quảng cáo thực tại 195+ quốc gia",
+    "creditsNote": "Quảng cáo không giới hạn · 50 quảng cáo = 1 tín dụng · Cache = miễn phí",
+    "searchCountryPlaceholder": "Tìm quốc gia hoặc mã (VN, US, FR, BR)...",
+    "popularArabLabel": "Phổ biến (22 nước Ả Rập)",
+    "noCountryMatch": "Không tìm thấy quốc gia",
+    "searchBtn": "Tìm",
+    "searching": "Đang tìm...",
+    "displayCurrency": "Tiền tệ",
+    "currencyAuto": "Tự động"
+  },
+  "adCard": {
+    "saveFavorite": "Lưu vào yêu thích",
+    "savedFavorite": "Đã lưu ✓",
+    "followCompetitor": "Theo dõi đối thủ",
+    "followedCompetitor": "Đang theo dõi ✓",
+    "trackPrice": "Theo dõi giá",
+    "priceLogged": "Đã lưu giá ✓"
+  },
+  "common": {
+    "close": "Đóng",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "sync": "Đồng bộ"
+  }
+}

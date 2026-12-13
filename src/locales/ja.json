@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "ログイン",
+    "startNow": "今すぐ始める",
+    "logout": "ログアウト",
+    "dashboard": "ダッシュボード",
+    "adSearch": "グローバル広告検索",
+    "searchPlaceholder": "商品名やキーワードを検索..."
+  },
+  "search": {
+    "titleGlobal": "世界195か国以上の実広告検索",
+    "creditsNote": "広告無制限 · 50件ごと = 1クレジット · キャッシュ = 無料",
+    "searchCountryPlaceholder": "国名またはコード検索 (JP, US, FR, BR)...",
+    "popularArabLabel": "人気 (アラブ22か国)",
+    "noCountryMatch": "該当する国がありません",
+    "searchBtn": "検索",
+    "searching": "検索中...",
+    "displayCurrency": "表示通貨",
+    "currencyAuto": "自動"
+  },
+  "adCard": {
+    "saveFavorite": "お気に入りに保存",
+    "savedFavorite": "保存済み ✓",
+    "followCompetitor": "競合をフォロー",
+    "followedCompetitor": "フォロー中 ✓",
+    "trackPrice": "価格を追跡",
+    "priceLogged": "価格を記録済み ✓"
+  },
+  "common": {
+    "close": "閉じる",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "sync": "同期"
+  }
+}

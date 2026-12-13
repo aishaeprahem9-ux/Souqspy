@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "เข้าสู่ระบบ",
+    "startNow": "เริ่มต้นใช้งาน",
+    "logout": "ออกจากระบบ",
+    "dashboard": "แดชบอร์ด",
+    "adSearch": "ค้นหาโฆษณาทั่วโลก",
+    "searchPlaceholder": "ค้นหาสินค้าหรือคีย์เวิร์ด..."
+  },
+  "search": {
+    "titleGlobal": "ค้นหาโฆษณาจริงกว่า 195+ ประเทศทั่วโลก",
+    "creditsNote": "โฆษณาไม่จำกัด · ทุก 50 โฆษณา = 1 เครดิต · แคช = ฟรี",
+    "searchCountryPlaceholder": "ค้นหาประเทศหรือรหัส (TH, US, FR, BR)...",
+    "popularArabLabel": "ยอดนิยม (22 ประเทศอาหรับ)",
+    "noCountryMatch": "ไม่พบประเทศ",
+    "searchBtn": "ค้นหา",
+    "searching": "กำลังค้นหา...",
+    "displayCurrency": "สกุลเงิน",
+    "currencyAuto": "อัตโนมัติ"
+  },
+  "adCard": {
+    "saveFavorite": "บันทึกในรายการโปรด",
+    "savedFavorite": "บันทึกแล้ว ✓",
+    "followCompetitor": "ติดตามคู่แข่ง",
+    "followedCompetitor": "กำลังติดตาม ✓",
+    "trackPrice": "ติดตามราคา",
+    "priceLogged": "บันทึกราคาแล้ว ✓"
+  },
+  "common": {
+    "close": "ปิด",
+    "cancel": "ยกเลิก",
+    "save": "บันทึก",
+    "sync": "ซิงค์"
+  }
+}

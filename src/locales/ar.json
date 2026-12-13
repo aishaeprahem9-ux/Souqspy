@@ -1,0 +1,36 @@
+{
+  "brand": "سوق سباي",
+  "nav": {
+    "login": "دخول",
+    "startNow": "ابدأ الآن",
+    "logout": "خروج",
+    "dashboard": "لوحة التحكم",
+    "adSearch": "بحث الإعلانات العالمي",
+    "searchPlaceholder": "ابحث عن أي منتج أو كلمة مفتاحية..."
+  },
+  "search": {
+    "titleGlobal": "بحث إعلانات حقيقي في 195+ دولة حول العالم",
+    "creditsNote": "إعلانات غير محدودة · كل 50 إعلان = 1 كريديت · الكاش = مجاني",
+    "searchCountryPlaceholder": "ابحث باسم الدولة أو الكود (US, FR, BR, TR)...",
+    "popularArabLabel": "الأكثر طلباً (الدول العربية 22)",
+    "noCountryMatch": "لا توجد دولة مطابقة",
+    "searchBtn": "بحث",
+    "searching": "جاري البحث...",
+    "displayCurrency": "عملة العرض",
+    "currencyAuto": "تلقائي"
+  },
+  "adCard": {
+    "saveFavorite": "حفظ في المفضلة",
+    "savedFavorite": "محفوظ في المفضلة ✓",
+    "followCompetitor": "متابعة هذا المنافس",
+    "followedCompetitor": "المنافس متابَع ✓",
+    "trackPrice": "تتبع سعر هذا الإعلان",
+    "priceLogged": "تم تسجيل السعر ✓"
+  },
+  "common": {
+    "close": "إغلاق",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "sync": "مزامنة"
+  }
+}

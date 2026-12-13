@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "Inloggen",
+    "startNow": "Nu beginnen",
+    "logout": "Uitloggen",
+    "dashboard": "Dashboard",
+    "adSearch": "Wereldwijd Advertenties Zoeken",
+    "searchPlaceholder": "Zoek een product of trefwoord..."
+  },
+  "search": {
+    "titleGlobal": "Echte advertentiezoekmachine in 195+ landen",
+    "creditsNote": "Onbeperkte advertenties · 50 advertenties = 1 credit · Cache = gratis",
+    "searchCountryPlaceholder": "Zoek land of code (US, NL, FR, BR)...",
+    "popularArabLabel": "Populair (22 Arabische landen)",
+    "noCountryMatch": "Geen land gevonden",
+    "searchBtn": "Zoeken",
+    "searching": "Zoeken...",
+    "displayCurrency": "Weergavevaluta",
+    "currencyAuto": "Auto"
+  },
+  "adCard": {
+    "saveFavorite": "Opslaan in favorieten",
+    "savedFavorite": "Opgeslagen ✓",
+    "followCompetitor": "Volg concurrent",
+    "followedCompetitor": "Gevolgd ✓",
+    "trackPrice": "Prijs volgen",
+    "priceLogged": "Prijs opgeslagen ✓"
+  },
+  "common": {
+    "close": "Sluiten",
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "sync": "Synchroniseren"
+  }
+}

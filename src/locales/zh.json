@@ -1,0 +1,36 @@
+{
+  "brand": "SouqSpy",
+  "nav": {
+    "login": "登录",
+    "startNow": "立即开始",
+    "logout": "退出",
+    "dashboard": "控制台",
+    "adSearch": "全球广告搜索",
+    "searchPlaceholder": "搜索商品或关键词..."
+  },
+  "search": {
+    "titleGlobal": "覆盖全球 195+ 国家的真实广告搜索",
+    "creditsNote": "无限广告 · 每50条 = 1积分 · 缓存 = 免费",
+    "searchCountryPlaceholder": "搜索国家或代码 (CN, US, FR, BR)...",
+    "popularArabLabel": "热门 (22个阿拉伯国家)",
+    "noCountryMatch": "未找到匹配国家",
+    "searchBtn": "搜索",
+    "searching": "搜索中...",
+    "displayCurrency": "显示货币",
+    "currencyAuto": "自动"
+  },
+  "adCard": {
+    "saveFavorite": "收藏广告",
+    "savedFavorite": "已收藏 ✓",
+    "followCompetitor": "关注竞品",
+    "followedCompetitor": "已关注 ✓",
+    "trackPrice": "追踪价格",
+    "priceLogged": "已记录价格 ✓"
+  },
+  "common": {
+    "close": "关闭",
+    "cancel": "取消",
+    "save": "保存",
+    "sync": "同步"
+  }
+}
