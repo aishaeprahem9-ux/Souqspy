@@ -1,14 +1,23 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { initializeFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  doc,
+  getDocFromServer,
+  setLogLevel,
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
+
+// Suppress noisy transient offline retry warnings in sandboxed iframes while preserving fatal errors.
+setLogLevel('error');
 
 const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(
   app,
   {
     experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 30 },
     ignoreUndefinedProperties: true,
   },
   firebaseConfig.firestoreDatabaseId
@@ -22,12 +31,18 @@ googleProvider.setCustomParameters({
 });
 
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firestore is temporarily offline (network or auth token fetch interrupted). Will reconnect automatically.');
+      console.warn('Firestore is temporarily offline. Will reconnect automatically.');
     }
   }
 }
-void testConnection();
+
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 2000);
+}
