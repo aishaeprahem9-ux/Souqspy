@@ -31,6 +31,23 @@ jobs:
         run: npm install --legacy-peer-deps
       - name: Build
         run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          VITE_CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          VITE_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VITE_UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          VITE_UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          VITE_APIFY_API_KEY: ${{ secrets.APIFY_API_KEY }}
+          VITE_COARENA_API_KEY: ${{ secrets.COARENA_API_KEY }}
+          VITE_DAFFAA_BASE_URL: ${{ secrets.DAFFAA_BASE_URL }}
+          VITE_MY_WE_PAY_NUMBER: ${{ secrets.MY_WE_PAY_NUMBER }}
+          VITE_DAFTARCASH_STORE_KEY: ${{ secrets.DAFTARCASH_STORE_KEY }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
