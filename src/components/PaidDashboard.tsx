@@ -110,7 +110,6 @@ const NAV_ITEMS: Array<{
   { id: 'white-label', ar: 'وضع White Label باسم وكالتك', en: 'White Label Mode', icon: Building2, tier: 'AGENCY' },
   { id: 'team-accounts', ar: '10 حسابات فرعية للفريق', en: '10 Team Sub-Accounts', icon: Users, tier: 'AGENCY' },
   { id: 'arabic-pdf', ar: 'تقارير PDF احترافية بالعربية', en: 'Arabic PDF Reports', icon: FileText, tier: 'AGENCY' },
-  { id: 'multi-store', ar: 'إدارة المتاجر المتعددة', en: 'Multi-Store Manager', icon: Store, tier: 'AGENCY' },
 ];
 
 export const PaidDashboard: React.FC<PaidDashboardProps> = ({
@@ -563,8 +562,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
 
           {(activeTab === 'white-label' ||
             activeTab === 'team-accounts' ||
-            activeTab === 'arabic-pdf' ||
-            activeTab === 'multi-store') && (
+            activeTab === 'arabic-pdf') && (
             <AgencyToolsModule
               activeSubTab={activeTab}
               lang={lang}

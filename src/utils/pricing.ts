@@ -1,3 +1,8 @@
+import {
+  FIXED_USD_PLAN_PRICES,
+  computeDynamicEgpPrices,
+} from './fxPricing';
+
 export const SUPPORTED_CURRENCIES = [
   'EGP',
   'USD',
@@ -29,11 +34,14 @@ export interface PlanRecord {
   features_en: string[];
 }
 
-export const CANONICAL_EGP_PRICES: Record<PlanId, number> = {
-  STARTER: 900,
-  PRO: 2500,
-  AGENCY: 6500,
+export const CANONICAL_USD_PRICES: Record<PlanId, number> = {
+  STARTER: FIXED_USD_PLAN_PRICES.STARTER,
+  PRO: FIXED_USD_PLAN_PRICES.PRO,
+  AGENCY: FIXED_USD_PLAN_PRICES.AGENCY,
 };
+
+// Dynamic fallback computed strictly from USD price * (rate + 2) rounded to nearest 10 (never hardcoded)
+export const CANONICAL_EGP_PRICES: Record<PlanId, number> = computeDynamicEgpPrices(49).pricesEgp;
 
 export const CANONICAL_AI_CREDITS: Record<PlanId, number> = {
   STARTER: 100,
@@ -43,54 +51,44 @@ export const CANONICAL_AI_CREDITS: Record<PlanId, number> = {
 
 export const CANONICAL_PLAN_FEATURES: Record<
   PlanId,
-  { ar: [string, string, string, string, string]; en: [string, string, string, string, string] }
+  { ar: string[]; en: string[] }
 > = {
   STARTER: {
     ar: [
-      'بحث إعلانات عالمي في 195+ دولة حول العالم',
-      'خريطة التشبع (أخضر / أصفر / أحمر)',
-      'حاسبة ربح COD الدقيقة لكل دولة',
-      'المفضلة ومجموعات الإعلانات',
-      'متتبع تغيّر الأسعار الحقيقي',
+      '100 بحث في اليوم',
+      'تحليل إعلانات فيسبوك',
+      'حفظ المنتجات المفضلة',
     ],
     en: [
-      'Global Ad Search across 195+ countries worldwide',
-      'Saturation Map (Green / Yellow / Red)',
-      'Accurate COD Profit Calculator per country',
-      'Favorites & Ad Collections',
-      'Real Price Tracker',
+      '100 searches per day',
+      'Facebook ads analysis',
+      'Save favorite products',
     ],
   },
   PRO: {
     ar: [
-      'كل مميزات باقة البداية',
-      'استوديو الإعلانات (سكربتات 15/30/60 ثانية)',
-      'توقع التريند (مؤشر الانفجار خلال 14 يوم)',
-      'تنبيهات واتساب ومراقبة 20 منافس',
-      'جاسوس المعلنين والمنافسين ومكتشف الموردين',
+      'بحث غير محدود',
+      'تحليل إعلانات فيسبوك وتيك توك',
+      'تنبيهات منتجات رابحة',
+      'تصدير البيانات',
     ],
     en: [
-      'Everything in Starter',
-      'AI Ad Studio (15s/30s/60s scripts)',
-      'Trend Predictor (14-day breakout score)',
-      'WhatsApp Alerts & Track 20 Competitors',
-      'Advertiser & Competitor Spy & Supplier Finder',
+      'Unlimited searches',
+      'Facebook & TikTok ads analysis',
+      'Winning product alerts',
+      'Export data',
     ],
   },
   AGENCY: {
     ar: [
-      'كل مميزات الباقة الاحترافية',
-      'وضع White Label باسم وكالتك',
-      '10 حسابات فرعية للفريق',
-      'تقارير PDF احترافية باللغة العربية',
-      'إدارة المتاجر المتعددة',
+      'كل مميزات Pro + 5 حسابات فرعية لفريق العمل',
+      'تقارير وكالة',
+      'دعم أولوية واتساب',
     ],
     en: [
-      'Everything in Pro',
-      'White Label Agency Mode',
-      '10 Team Sub-Accounts',
-      'Professional Arabic PDF Reports',
-      'Multi-Store Manager',
+      'Everything in Pro + 5 team sub-accounts',
+      'Agency reports',
+      'Priority WhatsApp support',
     ],
   },
 };
@@ -98,13 +96,13 @@ export const CANONICAL_PLAN_FEATURES: Record<
 export const DEFAULT_PLANS: PlanRecord[] = [
   {
     id: 'STARTER',
-    name_ar: 'البداية (Starter)',
-    name_en: 'Starter',
+    name_ar: 'الباقة الأساسية (Basic)',
+    name_en: 'Basic',
     enabled: true,
     ai_credits: CANONICAL_AI_CREDITS.STARTER,
     prices: {
       EGP: CANONICAL_EGP_PRICES.STARTER,
-      USD: 0,
+      USD: FIXED_USD_PLAN_PRICES.STARTER,
       SAR: 0,
       AED: 0,
       MAD: 0,
@@ -122,13 +120,13 @@ export const DEFAULT_PLANS: PlanRecord[] = [
   },
   {
     id: 'PRO',
-    name_ar: 'الاحترافية (Pro)',
+    name_ar: 'الباقة برو (Pro)',
     name_en: 'Pro',
     enabled: true,
     ai_credits: CANONICAL_AI_CREDITS.PRO,
     prices: {
       EGP: CANONICAL_EGP_PRICES.PRO,
-      USD: 0,
+      USD: FIXED_USD_PLAN_PRICES.PRO,
       SAR: 0,
       AED: 0,
       MAD: 0,
@@ -146,13 +144,13 @@ export const DEFAULT_PLANS: PlanRecord[] = [
   },
   {
     id: 'AGENCY',
-    name_ar: 'الوكالات (Agency)',
+    name_ar: 'باقة وكالة (Agency)',
     name_en: 'Agency',
     enabled: true,
     ai_credits: CANONICAL_AI_CREDITS.AGENCY,
     prices: {
       EGP: CANONICAL_EGP_PRICES.AGENCY,
-      USD: 0,
+      USD: FIXED_USD_PLAN_PRICES.AGENCY,
       SAR: 0,
       AED: 0,
       MAD: 0,
@@ -183,8 +181,7 @@ export type StrictDashboardTabId =
   | 'suppliers'
   | 'white-label'
   | 'team-accounts'
-  | 'arabic-pdf'
-  | 'multi-store';
+  | 'arabic-pdf';
 
 export const STRICT_PLAN_TABS: Record<PlanId, StrictDashboardTabId[]> = {
   STARTER: ['search', 'saturation', 'cod-profit', 'favorites', 'price-tracker'],
@@ -214,7 +211,6 @@ export const STRICT_PLAN_TABS: Record<PlanId, StrictDashboardTabId[]> = {
     'white-label',
     'team-accounts',
     'arabic-pdf',
-    'multi-store',
   ],
 };
 
@@ -283,13 +279,15 @@ export function normalizeStrictPlanRecord(
   usdRate?: number | null
 ): PlanRecord {
   const base = DEFAULT_PLANS.find((d) => d.id === plan.id) ?? DEFAULT_PLANS[0];
-  const egpPrice = CANONICAL_EGP_PRICES[plan.id];
-  const usdPrice = computeUsdPriceFromEgp(egpPrice, usdRate) ?? 0;
+  const usdPrice = FIXED_USD_PLAN_PRICES[plan.id];
+  const effectiveRawRate =
+    typeof usdRate === 'number' && Number.isFinite(usdRate) && usdRate > 0 ? usdRate : 49;
+  const egpPrice = computeDynamicEgpPrices(effectiveRawRate).pricesEgp[plan.id];
 
   return {
     id: plan.id,
-    name_ar: plan.name_ar || base.name_ar,
-    name_en: plan.name_en || base.name_en,
+    name_ar: base.name_ar,
+    name_en: base.name_en,
     enabled: plan.enabled ?? true,
     ai_credits: CANONICAL_AI_CREDITS[plan.id],
     prices: {

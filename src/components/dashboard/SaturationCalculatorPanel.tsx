@@ -252,20 +252,25 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
     }
     setCountryStates(loadingMap);
 
+    const hasArabicText = /[\u0600-\u06FF]/.test(cleanProduct);
     const preferredDialect: ArabDialect =
       dialectFilter !== 'all' &&
       ['egyptian', 'gulf', 'moroccan', 'levantine'].includes(dialectFilter)
         ? (dialectFilter as ArabDialect)
         : (getArabCountry(fallbackCountry).dialect as ArabDialect);
 
-    const dictSynonyms = expandDialectSynonyms(cleanProduct, preferredDialect);
+    const dictSynonyms = hasArabicText
+      ? expandDialectSynonyms(cleanProduct, preferredDialect)
+      : [];
     setAppliedSynonyms(dictSynonyms);
 
-    const aiSynonyms = await discoverLiveProductSynonyms({
-      query: cleanProduct,
-      dialect: preferredDialect,
-      signal,
-    }).catch(() => []);
+    const aiSynonyms = hasArabicText
+      ? await discoverLiveProductSynonyms({
+          query: cleanProduct,
+          dialect: preferredDialect,
+          signal,
+        }).catch(() => [])
+      : [];
     if (signal.aborted) return;
 
     const mergedSynonyms = Array.from(new Set([cleanProduct, ...dictSynonyms, ...aiSynonyms]));
@@ -460,7 +465,13 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
     for (const code of displayedCountries) {
       const cell = countryStates[code];
       if (cell && cell.status === 'done' && typeof cell.adCount === 'number') {
-        out.push(computeSaturationStatus(code, cell.adCount));
+        const base = computeSaturationStatus(code, cell.adCount);
+        const globalInfo = getGlobalCountry(code);
+        out.push({
+          ...base,
+          countryNameAr: globalInfo.nameAr || base.countryNameAr,
+          countryNameEn: globalInfo.nameEn || base.countryNameEn,
+        });
       }
     }
     return sortSaturationResults(out);
@@ -521,7 +532,9 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              {isRtl ? 'خريطة التشبع وحاسبة الكريديت (11 دولة عربية)' : 'Saturation Map & Credit Calculator (11 Arab Countries)'}
+              {isRtl
+                ? `خريطة التشبع وحاسبة الكريديت (${saturationCountries.length} دولة عالمية)`
+                : `Saturation Map & Credit Calculator (${saturationCountries.length} Global Countries)`}
             </h2>
             <p className="text-sm text-slate-600 mt-1">
               {isRtl

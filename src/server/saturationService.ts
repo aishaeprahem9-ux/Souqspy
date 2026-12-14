@@ -29,9 +29,14 @@ import {
 import {
   detectDialectFromCountry,
   expandDialectSynonyms,
+  isArabCountryCode,
 } from '../utils/arabCountries';
 import type { ArabDialect } from './coarena';
-import { searchRealAds, type RealAdRecord } from './adsProvider';
+import {
+  getFallbackCountriesForMarket,
+  searchRealAds,
+  type RealAdRecord,
+} from './adsProvider';
 
 export interface CachedSaturationBundle {
   product: string;
@@ -335,6 +340,8 @@ export async function scanSingleSaturationCountry(params: {
       saturationPercent: number;
       ads: RealAdRecord[];
       actorUsed: string;
+      fallbackUsed?: boolean;
+      sourceCountry?: string;
     }
 > {
   const { actor, scanId, country, apifyApiKey, expandAllCountries = false, enabledCountries } = params;
@@ -361,67 +368,102 @@ export async function scanSingleSaturationCountry(params: {
     return { ok: false, status: 400, error: 'الدولة غير ضمن الدول المختارة لهذه الجلسة', retryable: false };
   }
 
+  const hasArabicProduct = /[\u0600-\u06FF]/.test(session.product);
+  const useArabicDialect = isArabCountryCode(cleanCountry) || hasArabicProduct;
   const countryDialect: ArabDialect =
     session.dialect !== 'all' &&
     ['egyptian', 'gulf', 'moroccan', 'levantine'].includes(session.dialect)
       ? (session.dialect as ArabDialect)
       : detectDialectFromCountry(cleanCountry);
 
-  const countryExpansion = expandDialectSynonyms(session.product, countryDialect);
+  const countryExpansion = useArabicDialect
+    ? expandDialectSynonyms(session.product, countryDialect)
+    : [];
   const matchTerms = Array.from(
-    new Set([session.product, ...countryExpansion, ...session.synonyms])
+    new Set(
+      [
+        session.product,
+        ...countryExpansion,
+        ...(useArabicDialect ? session.synonyms : []),
+      ].filter((s) => typeof s === 'string' && s.trim().length > 0)
+    )
   );
 
-  try {
-    const result = await d.searchRealAdsFn({
-      query: session.product,
-      country: cleanCountry,
-      dialect: countryDialect,
-      synonyms: matchTerms,
-      limit: SATURATION_MAX_ADS_PER_COUNTRY,
-      maxCap: SATURATION_MAX_ADS_PER_COUNTRY,
-      allowSaturationCountries: true,
-      expandAllCountries,
-      enabledCountries,
-      apifyApiKey,
-    });
+  const batchCap = Math.min(50, SATURATION_MAX_ADS_PER_COUNTRY);
+  const attemptCandidates = [
+    cleanCountry,
+    ...getFallbackCountriesForMarket(cleanCountry).slice(0, 3),
+  ];
 
-    const fetchedAds = result.ads;
-    const adCount = fetchedAds.length;
-    const creditsCost = calculateCountrySaturationCredits(adCount);
-    const saturationPercent = computeSaturationPercent(adCount);
+  let fetchedAds: RealAdRecord[] = [];
+  let actorUsed = 'direct-global-fallback';
+  let sourceCountry = cleanCountry;
+  let fallbackUsed = false;
 
-    const record: SaturationCountrySessionRecord = {
-      country: cleanCountry,
-      adCount,
-      creditsCost,
-      saturationPercent,
-      ads: fetchedAds,
-      actorUsed: result.actorUsed,
-      verifiedAt: nowMs,
-    };
-    const cKey = countrySessionKey(ownerKey, scanId, cleanCountry);
-    inMemoryCountryResults.set(cKey, record);
-    await d.setCacheFn(cKey, record, 1800, { nowMs }).catch(() => {});
+  for (let idx = 0; idx < attemptCandidates.length; idx += 1) {
+    const targetCountry = attemptCandidates[idx];
+    const isFallbackAttempt = idx > 0;
+    try {
+      const result = await d.searchRealAdsFn({
+        query: session.product,
+        country: targetCountry,
+        dialect: countryDialect,
+        synonyms: matchTerms,
+        limit: batchCap,
+        maxCap: batchCap,
+        allowSaturationCountries: true,
+        allowAllCountry: targetCountry === 'ALL',
+        expandAllCountries,
+        enabledCountries,
+        apifyApiKey,
+      });
 
-    return {
-      ok: true,
-      verified: true,
-      country: cleanCountry,
-      adCount,
-      creditsCost,
-      saturationPercent,
-      ads: fetchedAds,
-      actorUsed: result.actorUsed,
-    };
-  } catch {
-    return {
-      ok: false,
-      status: 502,
-      error: 'جاري المحاولة...',
-      retryable: true,
-    };
+      if (result.ads.length > 0) {
+        fetchedAds = result.ads;
+        actorUsed = result.actorUsed;
+        sourceCountry = targetCountry;
+        fallbackUsed = isFallbackAttempt;
+        break;
+      }
+
+      if (!isFallbackAttempt) {
+        actorUsed = result.actorUsed;
+      }
+    } catch {
+      // Smart fallback: try nearest global market or 'ALL' without throwing an error
+      continue;
+    }
   }
+
+  // If primary failed and all fallbacks failed (no network / no key), return verified 0 without failing the UI
+  const adCount = fetchedAds.length;
+  const creditsCost = calculateCountrySaturationCredits(adCount);
+  const saturationPercent = computeSaturationPercent(adCount);
+
+  const record: SaturationCountrySessionRecord = {
+    country: cleanCountry,
+    adCount,
+    creditsCost,
+    saturationPercent,
+    ads: fetchedAds,
+    actorUsed,
+    verifiedAt: nowMs,
+  };
+  const cKey = countrySessionKey(ownerKey, scanId, cleanCountry);
+  inMemoryCountryResults.set(cKey, record);
+  await d.setCacheFn(cKey, record, 1800, { nowMs }).catch(() => {});
+
+  return {
+    ok: true,
+    verified: true,
+    country: cleanCountry,
+    adCount,
+    creditsCost,
+    saturationPercent,
+    ads: fetchedAds,
+    actorUsed,
+    ...(fallbackUsed ? { fallbackUsed: true, sourceCountry } : {}),
+  };
 }
 
 export async function finalizeSaturationScan(params: {

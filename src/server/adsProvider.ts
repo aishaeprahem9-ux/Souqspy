@@ -128,7 +128,8 @@ export function normalizeRawAd(
   country: string
 ): RealAdRecord | null {
   const upperTarget = country.trim().toUpperCase();
-  if (typeof raw.country === 'string' && raw.country.trim().length === 2) {
+  const isGlobalFallback = upperTarget === 'ALL';
+  if (!isGlobalFallback && typeof raw.country === 'string' && raw.country.trim().length === 2) {
     if (raw.country.trim().toUpperCase() !== upperTarget) {
       return null;
     }
@@ -138,7 +139,7 @@ export function normalizeRawAd(
     : Array.isArray(raw.reachedCountries)
       ? raw.reachedCountries
       : null;
-  if (reachedCountries && reachedCountries.length > 0) {
+  if (!isGlobalFallback && reachedCountries && reachedCountries.length > 0) {
     const matchesTarget = reachedCountries.some((c) => {
       const code = String(c || '').trim().toUpperCase();
       return code === 'ALL' || code === upperTarget;
@@ -262,7 +263,8 @@ export function normalizeRawAd(
         ? raw.publisherPlatform.join(',')
         : raw.platform;
 
-  const countryCurrency = getGlobalCountry(upperTarget).currency;
+  const effectiveCountryForMeta = isGlobalFallback ? 'US' : upperTarget;
+  const countryCurrency = getGlobalCountry(effectiveCountryForMeta).currency;
 
   return {
     advertiser_name: advertiserName || 'Meta Advertiser',
@@ -295,9 +297,10 @@ function dedupeAndFilterRelevantAds(
   const seen = new Set<string>();
   const filtered: RealAdRecord[] = [];
   const upperCountry = country.toUpperCase();
+  const isGlobalFallback = upperCountry === 'ALL';
 
   for (const ad of items) {
-    if (ad.country.toUpperCase() !== upperCountry) continue;
+    if (!isGlobalFallback && ad.country.toUpperCase() !== upperCountry) continue;
     if (matchTerms.length > 0 && !doesAdTextMatchKeyword(ad.ad_text, matchTerms)) {
       continue;
     }
@@ -373,6 +376,40 @@ async function runApifyActor(params: {
   }
 }
 
+export function getFallbackCountriesForMarket(countryCode: string): string[] {
+  const upper = String(countryCode || '').trim().toUpperCase();
+  const region = upper && upper !== 'ALL' ? getGlobalCountry(upper).region : 'north_america';
+  let candidates: string[];
+  switch (region) {
+    case 'popular_arab':
+    case 'middle_east':
+      candidates = ['AE', 'SA', 'EG', 'US', 'ALL'];
+      break;
+    case 'europe':
+      candidates = ['GB', 'DE', 'FR', 'US', 'ALL'];
+      break;
+    case 'north_america':
+      candidates = ['US', 'CA', 'GB', 'ALL'];
+      break;
+    case 'south_america':
+      candidates = ['BR', 'MX', 'US', 'ALL'];
+      break;
+    case 'asia':
+      candidates = ['SG', 'IN', 'GB', 'US', 'ALL'];
+      break;
+    case 'africa':
+      candidates = ['ZA', 'NG', 'EG', 'US', 'ALL'];
+      break;
+    case 'oceania':
+      candidates = ['AU', 'NZ', 'US', 'ALL'];
+      break;
+    default:
+      candidates = ['US', 'GB', 'ALL'];
+      break;
+  }
+  return Array.from(new Set(candidates.filter((c) => c !== upper)));
+}
+
 export async function searchRealAds(params: {
   query: string;
   country: string;
@@ -383,6 +420,7 @@ export async function searchRealAds(params: {
   limit?: number;
   maxCap?: number;
   allowSaturationCountries?: boolean;
+  allowAllCountry?: boolean;
   expandAllCountries?: boolean;
   enabledCountries?: readonly string[];
   apifyApiKey?: string;
@@ -396,6 +434,7 @@ export async function searchRealAds(params: {
     limit,
     maxCap = MAX_ADS_PER_SEARCH,
     allowSaturationCountries = false,
+    allowAllCountry = false,
     expandAllCountries = false,
     enabledCountries,
     apifyApiKey,
@@ -405,7 +444,8 @@ export async function searchRealAds(params: {
   const effectiveLimit = normalizeAdSearchLimit(limit, effectiveCap);
 
   const upperCountry = country.trim().toUpperCase();
-  if (!isValidIsoCountryCode(upperCountry)) {
+  const isAllCountry = allowAllCountry && upperCountry === 'ALL';
+  if (!isAllCountry && !isValidIsoCountryCode(upperCountry)) {
     throw new Error('INVALID_COUNTRY_CODE');
   }
   void allowSaturationCountries;
@@ -417,6 +457,8 @@ export async function searchRealAds(params: {
   }
 
   const cleanKey = apifyApiKey.trim();
+  const hasArabicQuery = /[\u0600-\u06FF]/.test(query);
+  const shouldUseArabicDialect = !isAllCountry && (isArabCountryCode(upperCountry) || hasArabicQuery);
   const preferredDialect =
     dialect && dialect !== 'all'
       ? dialect
@@ -428,11 +470,11 @@ export async function searchRealAds(params: {
       [
         query.trim(),
         ...(Array.isArray(synonyms) ? synonyms : []),
-        ...expandDialectSynonyms(query, preferredDialect),
+        ...(shouldUseArabicDialect ? expandDialectSynonyms(query, preferredDialect) : []),
       ].filter(Boolean)
     )
   );
-  // Query up to 3 top dialect synonyms with maxAds strictly <= effectiveLimit (30 regular search, 50 saturation)
+  // Query up to 3 top terms with maxAds strictly <= effectiveLimit (50 saturation)
   const apifyQueries = matchTerms.slice(0, 3);
   const adLibrarySearchUrl = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${encodeURIComponent(
     upperCountry

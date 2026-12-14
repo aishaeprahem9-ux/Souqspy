@@ -592,6 +592,7 @@ export async function generateAdStudioScriptsClient(params: {
   productName: string;
   priceText: string;
   targetCountry: string;
+  dialectOverride?: string;
   keyBenefit?: string;
   targetAudience?: 'all' | 'women' | 'men';
 }): Promise<
@@ -611,7 +612,7 @@ export async function generateAdStudioScriptsClient(params: {
       remainingCredits?: number;
     }
 > {
-  const { user, isAdmin = false, productName, priceText, targetCountry, keyBenefit, targetAudience } = params;
+  const { user, isAdmin = false, productName, priceText, targetCountry, dialectOverride, keyBenefit, targetAudience } = params;
   const sub = resolveSubscriptionStatus(user, isAdmin);
 
   if (!isAdmin) {
@@ -663,6 +664,7 @@ export async function generateAdStudioScriptsClient(params: {
         productName,
         priceText,
         targetCountry,
+        dialectOverride,
         keyBenefit,
         targetAudience,
         plan: sub.effectivePlan,

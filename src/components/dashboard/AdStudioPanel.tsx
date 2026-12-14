@@ -19,18 +19,23 @@ import { db } from '../../firebase';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
 import {
   AD_STUDIO_CREDIT_COST,
+  AD_STUDIO_DIALECT_OPTIONS,
   formatAdStudioOutputForFavorite,
   formatCreditsDecimal,
   formatSingleScriptForClipboard,
   formatStudioDialectHeader,
   formatStudioPostDeductionBanner,
   formatStudioPreCostBanner,
-  getAdStudioCountryOptions,
+  inferDefaultDialectKeyForCountry,
   resolveCountryDialectSpec,
   type AdStudioAudience,
   type AdStudioOutput,
   type StudioScriptBlock,
 } from '../../utils/adStudio';
+import {
+  getGlobalCountriesGrouped,
+  getRegionLabel,
+} from '../../utils/globalCountries';
 import {
   fetchCreditLogs,
   generateAdStudioScriptsClient,
@@ -66,11 +71,14 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
       ? liveCredits
       : Math.max(0, Number(user.ai_credits) || 0);
 
-  const countryOptions = useMemo(() => getAdStudioCountryOptions(), []);
+  const groupedCountries = useMemo(() => getGlobalCountriesGrouped(), []);
 
   const [productName, setProductName] = useState(initialOutput?.productName || '');
   const [priceText, setPriceText] = useState(initialOutput?.priceText || '');
   const [targetCountry, setTargetCountry] = useState(initialOutput?.targetCountry || user.country || 'SA');
+  const [selectedDialect, setSelectedDialect] = useState<string>(
+    initialOutput?.dialectKey || inferDefaultDialectKeyForCountry(initialOutput?.targetCountry || user.country || 'SA')
+  );
   const [keyBenefit, setKeyBenefit] = useState(initialOutput?.keyBenefit || '');
   const [targetAudience, setTargetAudience] = useState<AdStudioAudience>(initialOutput?.targetAudience || 'all');
 
@@ -87,9 +95,14 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
   const [logsLoading, setLogsLoading] = useState(false);
 
   const countrySpec = useMemo(
-    () => resolveCountryDialectSpec(targetCountry),
-    [targetCountry]
+    () => resolveCountryDialectSpec(targetCountry, selectedDialect),
+    [targetCountry, selectedDialect]
   );
+
+  const handleCountryChange = (nextCountry: string) => {
+    setTargetCountry(nextCountry);
+    setSelectedDialect(inferDefaultDialectKeyForCountry(nextCountry));
+  };
 
   const preCostBanner = useMemo(
     () => formatStudioPreCostBanner(currentBalance, unlimited),
@@ -142,6 +155,7 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
       productName: cleanProduct,
       priceText: priceText.trim(),
       targetCountry,
+      dialectOverride: selectedDialect,
       keyBenefit: keyBenefit.trim(),
       targetAudience,
     });
@@ -232,12 +246,12 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              {isRtl ? 'استوديو الإعلانات (15 / 30 / 60 ثانية)' : 'AI Ad Studio (15s / 30s / 60s)'}
+              {isRtl ? 'استوديو الإعلانات (198 دولة عالمية)' : 'AI Ad Studio (198 Global Countries)'}
             </h2>
             <p className="text-xs text-slate-600 mt-1">
               {isRtl
-                ? 'يكتب 3 سكربتات كاملة ومخصصة لأي منتج بلهجة الدولة المستهدفة تلقائياً · 0.1 كريديت فقط للتوليدة'
-                : 'Generates 3 customized scripts in the target country dialect · Only 0.1 credit per generation'}
+                ? 'يكتب 3 سكربتات كاملة (15 / 30 / 60 ثانية) بلغة ولهجة وعملة الدولة المستهدفة تلقائياً · 0.1 كريديت فقط للتوليدة'
+                : 'Generates 3 customized scripts (15s / 30s / 60s) in the target country language & currency · Only 0.1 credit per generation'}
             </p>
           </div>
           <div
@@ -303,19 +317,46 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
               <select
                 id="studio-target-country"
                 value={targetCountry}
-                onChange={(e) => setTargetCountry(e.target.value)}
+                onChange={(e) => handleCountryChange(e.target.value)}
                 className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
               >
-                {countryOptions.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.flag} {isRtl ? opt.nameAr : opt.nameEn}
-                  </option>
+                {groupedCountries.map((group) => (
+                  <optgroup
+                    key={group.region}
+                    label={`${getRegionLabel(group.region, lang)} (${group.countries.length})`}
+                  >
+                    {group.countries.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.flag} {isRtl ? opt.nameAr : opt.nameEn}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
+              <div className="mt-2">
+                <label
+                  htmlFor="studio-dialect-select"
+                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                >
+                  {isRtl ? 'اللهجة / اللغة' : 'Dialect / Language'}
+                </label>
+                <select
+                  id="studio-dialect-select"
+                  value={selectedDialect}
+                  onChange={(e) => setSelectedDialect(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-slate-900"
+                >
+                  {AD_STUDIO_DIALECT_OPTIONS.map((d) => (
+                    <option key={d.key} value={d.key}>
+                      {d.labelAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <p className="text-[11px] font-semibold text-emerald-700 mt-1">
                 {isRtl
-                  ? `اللهجة التلقائية للدولة: ${countrySpec.dialectLabelAr}`
-                  : `Auto Dialect: ${countrySpec.dialectLabelAr}`}
+                  ? `اللغة / اللهجة المفعلة: ${countrySpec.dialectLabelAr} · العملة: ${countrySpec.currencyAr}`
+                  : `Active Language: ${countrySpec.dialectLabelAr} · Currency: ${countrySpec.currencyAr}`}
               </p>
             </div>
           </div>

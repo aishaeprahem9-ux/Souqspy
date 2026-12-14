@@ -69,7 +69,6 @@ test('enforces strict feature gating per tier so unpurchased features never show
   assert.equal(agencyTabs.includes('white-label'), true);
   assert.equal(agencyTabs.includes('team-accounts'), true);
   assert.equal(agencyTabs.includes('arabic-pdf'), true);
-  assert.equal(agencyTabs.includes('multi-store'), true);
 });
 
 test('builds pre-filled WhatsApp subscription URL', () => {

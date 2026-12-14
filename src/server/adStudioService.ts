@@ -30,6 +30,7 @@ export interface RunAdStudioParams {
   productName: string;
   priceText?: string;
   targetCountry: string;
+  dialectOverride?: string;
   keyBenefit?: string;
   targetAudience?: AdStudioAudience;
   coarenaApiKey?: string;
@@ -117,13 +118,16 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
 
   const priceText = String(params.priceText || '').trim();
   const targetCountry = String(params.targetCountry || 'EG').trim();
+  const dialectOverride = typeof params.dialectOverride === 'string' && params.dialectOverride.trim()
+    ? params.dialectOverride.trim()
+    : undefined;
   const keyBenefit = String(params.keyBenefit || '').trim();
   const targetAudience: AdStudioAudience =
     params.targetAudience === 'women' || params.targetAudience === 'men'
       ? params.targetAudience
       : 'all';
 
-  const spec = resolveCountryDialectSpec(targetCountry);
+  const spec = resolveCountryDialectSpec(targetCountry, dialectOverride);
   const upstashCfg = params.upstashConfig !== undefined ? params.upstashConfig : getUpstashConfig();
   const fetchImpl = params.fetchImpl || fetch;
 
@@ -158,6 +162,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
     productName,
     priceText,
     targetCountry: spec.countryCode,
+    dialectOverride,
     keyBenefit,
     targetAudience,
   });
@@ -177,6 +182,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
         productName,
         priceText,
         targetCountry: spec.countryCode,
+        dialectOverride,
         keyBenefit,
         targetAudience,
         providerUsed: customRes.providerUsed,
@@ -203,6 +209,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
           productName,
           priceText,
           targetCountry: spec.countryCode,
+          dialectOverride,
           keyBenefit,
           targetAudience,
           providerUsed: coRes.ui_label_en,
@@ -225,6 +232,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
           productName,
           priceText,
           targetCountry: spec.countryCode,
+          dialectOverride,
           keyBenefit,
           targetAudience,
           providerUsed: gemRes.providerUsed,

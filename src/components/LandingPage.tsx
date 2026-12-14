@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { computeDynamicEgpPrices, FIXED_USD_PLAN_PRICES } from '../utils/fxPricing';
 import {
   ArrowLeft,
   ArrowRight,
@@ -60,6 +61,7 @@ interface LandingPageProps {
   onOpenSubscribe: (plan?: PlanId) => void;
   onOpenAdmin: () => void;
   onOpenPersistenceTest: () => void;
+  onNavigateLegal?: (page: 'privacy' | 'terms' | 'refund') => void;
   discountCodes: DiscountCodeDoc[];
 }
 
@@ -86,6 +88,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenSubscribe,
   onOpenAdmin,
   onOpenPersistenceTest,
+  onNavigateLegal,
   discountCodes,
 }) => {
   const t = TEXT_MAP[lang];
@@ -618,12 +621,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <p className="mb-6 text-sm font-medium text-emerald-700">{promoFeedback}</p>
           )}
 
+          <p className="mb-4 text-xs font-semibold text-emerald-700">
+            {primaryCurrency === 'EGP'
+              ? 'السعر يتحدث يوميا حسب سعر الدولار'
+              : isRtl
+                ? 'أسعار دولية ثابتة بالدولار الأمريكي: Basic $19 · Pro $48 · Agency $140'
+                : 'Fixed USD Pricing: Basic $19 · Pro $48 · Agency $140'}
+          </p>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {enabledPlans.map((plan) => {
-              const rawEgp = CANONICAL_EGP_PRICES[plan.id];
+              const dynamic = computeDynamicEgpPrices(usdRate && usdRate > 0 ? Math.max(10, usdRate - 2) : 49);
+              const rawEgp = dynamic.pricesEgp[plan.id];
               const discountRes = appliedPromo ? applyDiscountCode(rawEgp, appliedPromo) : null;
               const finalEgp = discountRes?.valid ? discountRes.finalAmount : rawEgp;
-              const finalUsd = computeUsdPriceFromEgp(finalEgp, usdRate);
+              const finalUsd = FIXED_USD_PLAN_PRICES[plan.id];
               const dualText = formatDualPlanPrice(finalEgp, usdRate, primaryCurrency);
               const isPro = plan.id === 'PRO';
               const whatsappHref = buildWhatsAppSubscribeUrl({
@@ -869,8 +881,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             ))}
           </div>
 
-          <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
+          <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-3">
             <span>© {new Date().getFullYear()} {copy.footerRights}</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => onNavigateLegal?.('privacy')}
+                className="hover:text-slate-900 font-semibold"
+              >
+                {isRtl ? 'سياسة الخصوصية' : 'Privacy Policy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateLegal?.('terms')}
+                className="hover:text-slate-900 font-semibold"
+              >
+                {isRtl ? 'الشروط والأحكام' : 'Terms & Conditions'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateLegal?.('refund')}
+                className="hover:text-slate-900 font-semibold"
+              >
+                {isRtl ? 'سياسة الاسترداد' : 'Refund Policy'}
+              </button>
+            </div>
             <span>{copy.footerRealData}</span>
           </div>
         </div>

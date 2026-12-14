@@ -100,10 +100,29 @@ export function getTrendCountryOption(code: string): TrendCountryOption {
   return TREND_COUNTRY_OPTIONS[0];
 }
 
-export function getTrendPredictionStatus(breakoutIndex: number): {
+export function getTrendPredictionStatus(
+  breakoutIndex: number,
+  growthRate?: number,
+  activeAdsCount?: number
+): {
   label: '🔥 سينفجر' | '📈 صاعد' | '➡️ مستقر' | '📉 هابط';
   level: TrendPredictionLevel;
 } {
+  // Exact rule-based classification when growthRate & activeAdsCount are supplied
+  if (typeof growthRate === 'number' && typeof activeAdsCount === 'number') {
+    if (growthRate < 0) {
+      return { label: '📉 هابط', level: 'declining' };
+    }
+    if (growthRate > 50 && activeAdsCount >= 3) {
+      return { label: '🔥 سينفجر', level: 'exploding' };
+    }
+    if (growthRate >= 20) {
+      return { label: '📈 صاعد', level: 'rising' };
+    }
+    return { label: '➡️ مستقر', level: 'stable' };
+  }
+
+  // Fallback for score-only callers
   if (breakoutIndex >= 70) {
     return { label: '🔥 سينفجر', level: 'exploding' };
   }
@@ -124,24 +143,29 @@ interface CanonicalProductRule {
 
 const CANONICAL_PRODUCT_RULES: CanonicalProductRule[] = [
   {
+    canonicalName: 'Jacket',
+    key: 'jacket',
+    terms: ['jacket', 'veste', 'blouson', 'manteau', 'coat', 'blazer', 'puffer', 'parka', 'جاكيت', 'جاكت', 'معطف', 'بليزر'],
+  },
+  {
     canonicalName: 'ساعة ذكية',
     key: 'smartwatch',
-    terms: ['سمارت ووتش', 'ساعه ذكيه', 'ساعة ذكية', 'smartwatch', 'smart watch', 'ساعه الترا', 'ساعة الترا'],
+    terms: ['سمارت ووتش', 'ساعه ذكيه', 'ساعة ذكية', 'smartwatch', 'smart watch', 'montre connectee', 'montre connectée', 'ساعه الترا', 'ساعة الترا'],
   },
   {
     canonicalName: 'ساعة يد',
     key: 'watch',
-    terms: ['ساعه يد', 'ساعة يد', 'ساعه رجالي', 'ساعة رجالية', 'ساعه نسائيه', 'ساعة نسائية', 'ساعات فخمه'],
+    terms: ['ساعه يد', 'ساعة يد', 'ساعه رجالي', 'ساعة رجالية', 'ساعه نسائيه', 'ساعة نسائية', 'ساعات فخمه', 'watch', 'montre'],
   },
   {
     canonicalName: 'سماعة بلوتوث',
     key: 'earbuds',
-    terms: ['سماعه بلوتوث', 'سماعة بلوتوث', 'سماعات بلوتوث', 'ايربودز', 'airpods', 'earbuds', 'سماعه لاسلكيه', 'سماعة لاسلكية', 'هيدفون', 'كيتمان'],
+    terms: ['سماعه بلوتوث', 'سماعة بلوتوث', 'سماعات بلوتوث', 'ايربودز', 'airpods', 'earbuds', 'headphones', 'ecouteurs', 'écouteurs', 'casque audio', 'سماعه لاسلكيه', 'سماعة لاسلكية', 'هيدفون', 'كيتمان'],
   },
   {
     canonicalName: 'حذاء رياضي',
     key: 'sneakers',
-    terms: ['حذاء رياضي', 'كوتشي', 'سنيكرز', 'سبادري', 'حذاء', 'احذيه', 'شوز', 'جزمه', 'صندل', 'sneakers', 'shoes'],
+    terms: ['حذاء رياضي', 'كوتشي', 'سنيكرز', 'سبادري', 'حذاء', 'احذيه', 'شوز', 'جزمه', 'صندل', 'sneakers', 'shoes', 'chaussures', 'baskets', 'boots', 'bottes', 'sandales'],
   },
   {
     canonicalName: 'عباية نسائية',
@@ -151,72 +175,82 @@ const CANONICAL_PRODUCT_RULES: CanonicalProductRule[] = [
   {
     canonicalName: 'حقيبة نسائية',
     key: 'bag',
-    terms: ['شنطه يد', 'شنطة يد', 'شنطه نسائيه', 'حقيبه', 'حقيبة', 'شنطه', 'شنطة', 'شنط', 'باك باك', 'handbag', 'backpack'],
+    terms: ['شنطه يد', 'شنطة يد', 'شنطه نسائيه', 'حقيبه', 'حقيبة', 'شنطه', 'شنطة', 'شنط', 'باك باك', 'handbag', 'backpack', 'tote bag', 'sac a main', 'sac à main', 'sac'],
   },
   {
     canonicalName: 'مجفف ومصفف شعر',
     key: 'hair_dryer',
-    terms: ['مجفف شعر', 'مجفف الشعر', 'مصفف شعر', 'سيشوار', 'استشوار', 'فرشاه حراريه', 'hair dryer'],
+    terms: ['مجفف شعر', 'مجفف الشعر', 'مصفف شعر', 'سيشوار', 'استشوار', 'فرشاه حراريه', 'hair dryer', 'seche-cheveux', 'sèche-cheveux'],
   },
   {
     canonicalName: 'مكواة بخار وشعر',
     key: 'iron',
-    terms: ['مكواه بخار', 'مكواة بخار', 'مكواه شعر', 'مكواه', 'مكواة', 'ليسور', 'بيبي ليس'],
+    terms: ['مكواه بخار', 'مكواة بخار', 'مكواه شعر', 'مكواه', 'مكواة', 'ليسور', 'بيبي ليس', 'lisseur', 'straightener'],
   },
   {
     canonicalName: 'هودي شتوي',
     key: 'hoodie',
-    terms: ['هودي', 'هوديز', 'سويت شيرت', 'بلوفر', 'كابيشون', 'hoodie', 'sweatshirt'],
+    terms: ['هودي', 'هوديز', 'سويت شيرت', 'بلوفر', 'كابيشون', 'hoodie', 'sweatshirt', 'sweat', 'pull', 'sweater'],
   },
   {
     canonicalName: 'عطر وبخور',
     key: 'perfume',
-    terms: ['عطر', 'عطور', 'برفان', 'برفيوم', 'بارفان', 'دهن عود', 'بخور', 'مسك', 'perfume'],
+    terms: ['عطر', 'عطور', 'برفان', 'برفيوم', 'بارفان', 'دهن عود', 'بخور', 'مسك', 'perfume', 'parfum', 'cologne', 'fragrance'],
   },
   {
     canonicalName: 'فستان سهرة وكاجوال',
     key: 'dress',
-    terms: ['فستان', 'فساتين', 'دريس', 'كسوه', 'dress'],
+    terms: ['فستان', 'فساتين', 'دريس', 'كسوه', 'dress', 'robe'],
   },
   {
     canonicalName: 'تيشيرت وقميص',
     key: 'tshirt',
-    terms: ['تيشيرت', 'تي شيرت', 'تشيرت', 'قميص', 'قمصان', 'بلوزه', 'تريكو', 'tshirt', 't-shirt'],
+    terms: ['تيشيرت', 'تي شيرت', 'تشيرت', 'قميص', 'قمصان', 'بلوزه', 'تريكو', 'tshirt', 't-shirt', 'shirt', 'chemise', 'polo', 'blouse'],
+  },
+  {
+    canonicalName: 'بنطلون وجينز',
+    key: 'pants',
+    terms: ['بنطلون', 'بناطيل', 'جينز', 'pants', 'jeans', 'pantalon', 'trousers', 'leggings'],
   },
   {
     canonicalName: 'نظارة شمسية',
     key: 'sunglasses',
-    terms: ['نظاره شمسيه', 'نظارة شمسية', 'نظاره شمس', 'نضاره شمس', 'نظاره', 'نظارة', 'نضاره', 'نظارات'],
+    terms: ['نظاره شمسيه', 'نظارة شمسية', 'نظاره شمس', 'نضاره شمس', 'نظاره', 'نظارة', 'نضاره', 'نظارات', 'sunglasses', 'lunettes'],
   },
   {
     canonicalName: 'سيروم وكريم تفتيح البشرة',
     key: 'skincare',
-    terms: ['كريم تفتيح', 'تفتيح البشره', 'تبييض البشره', 'سيروم', 'غسول', 'مرطب', 'واقي شمس', 'نضاره البشره', 'skincare'],
+    terms: ['كريم تفتيح', 'تفتيح البشره', 'تبييض البشره', 'سيروم', 'غسول', 'مرطب', 'واقي شمس', 'نضاره البشره', 'skincare', 'serum', 'sérum', 'creme', 'crème', 'moisturizer', 'cleanser', 'cream'],
+  },
+  {
+    canonicalName: 'إكسسوارات ومجوهرات',
+    key: 'jewelry',
+    terms: ['خاتم', 'سلسله', 'سلسلة', 'اسوره', 'أسورة', 'مجوهرات', 'necklace', 'bracelet', 'ring', 'collier', 'bague', 'bijoux', 'earrings'],
   },
   {
     canonicalName: 'مشد وحزام تخسيس',
     key: 'slimming',
-    terms: ['حزام تخسيس', 'مشد جسم', 'كورسيه', 'مشد', 'تخسيس', 'نحافه'],
+    terms: ['حزام تخسيس', 'مشد جسم', 'كورسيه', 'مشد', 'تخسيس', 'نحافه', 'corset', 'shapewear'],
   },
   {
     canonicalName: 'قلاية هوائية بدون زيت',
     key: 'airfryer',
-    terms: ['قلايه هوائيه', 'قلاية هوائية', 'قلايه بدون زيت', 'قلاية بدون زيت', 'air fryer'],
+    terms: ['قلايه هوائيه', 'قلاية هوائية', 'قلايه بدون زيت', 'قلاية بدون زيت', 'air fryer', 'friteuse'],
   },
   {
     canonicalName: 'مكنسة وممسحة تنظيف',
     key: 'vacuum',
-    terms: ['مكنسه كهربائيه', 'مكنسه لاسلكيه', 'ممسحه بخار', 'مكنسه', 'مكنسة', 'ممسحه', 'شطابه'],
+    terms: ['مكنسه كهربائيه', 'مكنسه لاسلكيه', 'ممسحه بخار', 'مكنسه', 'مكنسة', 'ممسحه', 'شطابه', 'vacuum', 'aspirateur'],
   },
   {
     canonicalName: 'جهاز مساج واسترخاء',
     key: 'massager',
-    terms: ['جهاز مساج', 'مسدس مساج', 'مدلك', 'مساج', 'massager'],
+    terms: ['جهاز مساج', 'مسدس مساج', 'مدلك', 'مساج', 'massager', 'masseur'],
   },
   {
     canonicalName: 'كاميرا مراقبة ذكية',
     key: 'camera',
-    terms: ['كاميرا مراقبه', 'كاميرا مراقبة', 'كاميرا واي فاي', 'كاميرا ذكيه', 'camera'],
+    terms: ['كاميرا مراقبه', 'كاميرا مراقبة', 'كاميرا واي فاي', 'كاميرا ذكيه', 'camera', 'caméra'],
   },
 ];
 
@@ -270,7 +304,7 @@ export function extractProductNameFromAd(
   const normText = normalizeArabicSearchText(rawText);
 
   if (normText && normText !== normalizeArabicSearchText('إعلان بدون نص وصفي')) {
-    // 1. Check canonical product matches inside ad_text (matching longest/most-specific rules first)
+    // 1. Check canonical product matches inside ad_text
     for (const rule of CANONICAL_PRODUCT_RULES) {
       for (const term of rule.terms) {
         const normTerm = normalizeArabicSearchText(term);
@@ -281,45 +315,10 @@ export function extractProductNameFromAd(
         }
       }
     }
-
-    // 2. Otherwise extract clean product headline from the first meaningful segment of ad_text
-    let cleaned = rawText.split(/[\n—|•]/)[0] || rawText;
-    for (const pat of PROMO_STOP_PATTERNS) {
-      cleaned = cleaned.replace(pat, ' ');
-    }
-    cleaned = cleaned.replace(/[!?؟:؛"()[\]{}«»*_~`<>\\/+=-]+/g, ' ').replace(/\s+/g, ' ').trim();
-
-    const words = cleaned
-      .split(' ')
-      .map((w) => w.trim())
-      .filter((w) => w.length >= 2);
-
-    while (words.length > 2 && GENERIC_LEADING_PHRASES.has(normalizeArabicSearchText(words[0]))) {
-      words.shift();
-    }
-
-    if (words.length > 0) {
-      const candidate = words.slice(0, 4).join(' ').trim();
-      if (candidate.length >= 3) {
-        const keyNorm = normalizeArabicSearchText(candidate)
-          .split(' ')
-          .slice(0, 3)
-          .join('_');
-        return { key: `text:${keyNorm || candidate.toLowerCase()}`, name: candidate.slice(0, 60) };
-      }
-    }
   }
 
-  const cleanAdvertiser = String(ad.advertiser_name || '').trim();
-  const cleanCategory = String(ad.category || '').trim();
-  const fallbackLabel =
-    cleanAdvertiser && cleanAdvertiser !== 'Meta Advertiser'
-      ? cleanAdvertiser.slice(0, 48)
-      : cleanCategory
-        ? `منتجات ${cleanCategory}`
-        : 'منتج متنوع';
-  const fallbackKey = normalizeArabicSearchText(fallbackLabel).replace(/\s+/g, '_') || 'misc';
-  return { key: `adv:${fallbackKey}`, name: fallbackLabel };
+  // Never emit a random ad sentence (e.g. "Giulia wears long sleeved") as a product name
+  return { key: 'unknown', name: 'منتج بدون اسم واضح' };
 }
 
 export interface CalculateTrendOptions {
@@ -444,11 +443,31 @@ export function calculateRealTrendForecast(
     const avgDaysRunning = Math.round((totalDays / activeAdsCount) * 10) / 10;
     const growthRate = Math.round(((group.recentUnder7d / activeAdsCount) * 100) * 10) / 10;
 
-    // Exact formula: (adsCount * 0.4) + (growthRate * 0.4) + (avgDaysRunning * 0.2), clamped to 0..100
-    const rawIndex = activeAdsCount * 0.4 + growthRate * 0.4 + avgDaysRunning * 0.2;
+    // New formula: (growth * 0.5) + (adCountScore * 0.3) + (recencyScore * 0.2) - oldAdPenalty
+    // Growth score (0..100)
+    const growthScore = Math.max(0, Math.min(100, growthRate));
+    // Active ads count score (0..100): 1 ad = 10, 2 ads = 30, 3 ads = 45, 5 ads = 75, 7+ ads = 100
+    const adCountScore = Math.min(100, activeAdsCount <= 1 ? 10 : Math.round(activeAdsCount * 15));
+    // Recency score (0..100): fresh ads score high, >180 day old ads get 0 + penalty
+    let recencyScore = 0;
+    let oldAdPenalty = 0;
+    if (avgDaysRunning <= 7) {
+      recencyScore = 100;
+    } else if (avgDaysRunning <= 30) {
+      recencyScore = Math.round(100 - ((avgDaysRunning - 7) / 23) * 20);
+    } else if (avgDaysRunning <= 90) {
+      recencyScore = Math.round(80 - ((avgDaysRunning - 30) / 60) * 35);
+    } else if (avgDaysRunning <= 180) {
+      recencyScore = Math.round(45 - ((avgDaysRunning - 90) / 90) * 35);
+    } else {
+      recencyScore = 0;
+      oldAdPenalty = Math.min(20, Math.round((avgDaysRunning - 180) / 30) * 5);
+    }
+
+    const rawIndex = growthScore * 0.5 + adCountScore * 0.3 + recencyScore * 0.2 - oldAdPenalty;
     const breakoutIndex = Math.min(100, Math.max(0, Math.round(rawIndex)));
 
-    const statusObj = getTrendPredictionStatus(breakoutIndex);
+    const statusObj = getTrendPredictionStatus(breakoutIndex, growthRate, activeAdsCount);
     const avgPrice =
       group.prices.length > 0
         ? Math.round((group.prices.reduce((a, b) => a + b, 0) / group.prices.length) * 100) / 100

@@ -64,6 +64,8 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { PublicLandingViewer } from './components/PublicLandingViewer';
 import { PersistenceTestModal, type LoginAuditState } from './components/PersistenceTestModal';
 import { SupportChatbot } from './components/SupportChatbot';
+import { LegalPages, type LegalPageType } from './components/LegalPages';
+import type { FxRateSnapshot } from './utils/fxPricing';
 import type {
   AIUsageDoc,
   AlertDoc,
@@ -83,7 +85,7 @@ import type {
   UserProfile,
 } from './types';
 
-type AppView = 'landing' | 'subscribe' | 'dashboard' | 'admin';
+type AppView = 'landing' | 'subscribe' | 'dashboard' | 'admin' | 'privacy' | 'terms' | 'refund';
 
 function parseLocationRoute(): {
   view: AppView;
@@ -103,6 +105,9 @@ function parseLocationRoute(): {
   if (path === '/subscribe') return { view: 'subscribe', subscribePlan, dashboardTab: null };
   if (path === '/dashboard') return { view: 'dashboard', subscribePlan: null, dashboardTab };
   if (path === '/admin') return { view: 'admin', subscribePlan: null, dashboardTab: null };
+  if (path === '/privacy') return { view: 'privacy', subscribePlan: null, dashboardTab: null };
+  if (path === '/terms') return { view: 'terms', subscribePlan: null, dashboardTab: null };
+  if (path === '/refund') return { view: 'refund', subscribePlan: null, dashboardTab: null };
   return { view: 'landing', subscribePlan: null, dashboardTab: null };
 }
 
@@ -129,12 +134,29 @@ function SouqSpyApp() {
 
   const [rawPlans, setRawPlans] = useState<PlanRecord[]>(DEFAULT_PLANS);
   const [usdRate, setUsdRate] = useState<number | null>(null);
+  const [fxSnapshot, setFxSnapshot] = useState<FxRateSnapshot | null>(null);
   const [expandAllCountries, setExpandAllCountries] = useState(false);
   const [enabledCountries, setEnabledCountries] = useState<string[]>([...INITIAL_ACTIVE_COUNTRY_CODES]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodDoc[]>([]);
   const [whatsappNumber, setWhatsappNumber] = useState('201000000000');
   const [discountCodes, setDiscountCodes] = useState<DiscountCodeDoc[]>([]);
   const [activationNotice, setActivationNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/fx/rate')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { ok?: boolean; fx?: FxRateSnapshot } | null) => {
+        if (active && data?.ok && data.fx) {
+          setFxSnapshot(data.fx);
+          setUsdRate(data.fx.effectiveRate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const navigateTo = useCallback(
     (
@@ -148,7 +170,13 @@ function SouqSpyApp() {
             ? '/dashboard'
             : nextView === 'admin'
               ? '/admin'
-              : '/';
+              : nextView === 'privacy'
+                ? '/privacy'
+                : nextView === 'terms'
+                  ? '/terms'
+                  : nextView === 'refund'
+                    ? '/refund'
+                    : '/';
       const params = new URLSearchParams();
       if (nextView === 'subscribe' && opts?.plan) {
         params.set('plan', opts.plan);
@@ -975,6 +1003,20 @@ function SouqSpyApp() {
     );
   }
 
+  if (view === 'privacy' || view === 'terms' || view === 'refund') {
+    return (
+      <>
+        <LegalPages
+          page={view as LegalPageType}
+          lang={lang}
+          onBack={() => navigateTo('landing')}
+          onNavigateLegal={(p) => navigateTo(p)}
+        />
+        {chatbotOverlay}
+      </>
+    );
+  }
+
   if (view === 'subscribe') {
     return (
       <>
@@ -987,6 +1029,7 @@ function SouqSpyApp() {
           isSuspended={isSuspended}
           plans={plans}
           usdRate={usdRate}
+          fxSnapshot={fxSnapshot}
           paymentMethods={paymentMethods}
           whatsappNumber={whatsappNumber}
           selectedCurrency={selectedCurrency}
@@ -1003,6 +1046,7 @@ function SouqSpyApp() {
           onPlanActivated={(msg) => setActivationNotice(msg)}
           onSignOut={handleSignOut}
           onBackToLanding={() => navigateTo('landing')}
+          onNavigateLegal={(p) => navigateTo(p)}
         />
         {renderModal}
         {chatbotOverlay}
@@ -1077,6 +1121,7 @@ function SouqSpyApp() {
           if (isAdmin) navigateTo('admin');
         }}
         onOpenPersistenceTest={() => setShowPersistenceTest(true)}
+        onNavigateLegal={(p) => navigateTo(p)}
         discountCodes={discountCodes}
       />
       {renderModal}

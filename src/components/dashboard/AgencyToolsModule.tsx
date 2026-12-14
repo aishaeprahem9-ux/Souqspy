@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Download, FileText, Loader2, Plus, Printer, Trash2, Users } from 'lucide-react';
-import { StoreComparisonPanel } from './StoreComparisonPanel';
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
@@ -43,7 +42,7 @@ export interface AgencyBillingActionResult {
 }
 
 interface AgencyToolsModuleProps {
-  activeSubTab: 'white-label' | 'team-accounts' | 'arabic-pdf' | 'multi-store';
+  activeSubTab: 'white-label' | 'team-accounts' | 'arabic-pdf';
   lang: Language;
   user: UserProfile;
   isAdmin?: boolean;
@@ -511,17 +510,6 @@ export const AgencyToolsModule: React.FC<AgencyToolsModuleProps> = ({
           )}
         </div>
       </div>
-    );
-  }
-
-  if (activeSubTab === 'multi-store') {
-    return (
-      <StoreComparisonPanel
-        lang={lang}
-        user={user}
-        ads={ads}
-        followedCompetitors={followedCompetitors}
-      />
     );
   }
 

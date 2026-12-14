@@ -1,4 +1,9 @@
 import { ARAB_COUNTRIES, type ArabCountry } from './arabCountries';
+import {
+  GLOBAL_COUNTRIES,
+  getGlobalCountry,
+  type GlobalRegionId,
+} from './globalCountries';
 
 export const AD_STUDIO_CREDIT_COST = 0.1;
 
@@ -65,7 +70,219 @@ export interface AdStudioCountryOption {
   nameAr: string;
   nameEn: string;
   currencyAr: string;
+  currencyCode: string;
+  region: GlobalRegionId;
+  dialectKey: string;
   dialectLabelAr: string;
+}
+
+export interface AdStudioDialectOption {
+  key: string;
+  labelAr: string;
+  labelEn: string;
+  isForeign: boolean;
+  languageNameEn: string;
+}
+
+export const AD_STUDIO_DIALECT_OPTIONS: readonly AdStudioDialectOption[] = [
+  { key: 'egyptian', labelAr: 'مصري', labelEn: 'Egyptian', isForeign: false, languageNameEn: 'Egyptian Arabic' },
+  { key: 'saudi', labelAr: 'سعودي', labelEn: 'Saudi', isForeign: false, languageNameEn: 'Saudi Arabic' },
+  { key: 'gulf', labelAr: 'خليجي', labelEn: 'Gulf', isForeign: false, languageNameEn: 'Gulf Arabic' },
+  { key: 'moroccan', labelAr: 'مغربي', labelEn: 'Moroccan', isForeign: false, languageNameEn: 'Moroccan Darija' },
+  { key: 'algerian', labelAr: 'جزائري', labelEn: 'Algerian', isForeign: false, languageNameEn: 'Algerian Darija' },
+  { key: 'tunisian', labelAr: 'تونسي', labelEn: 'Tunisian', isForeign: false, languageNameEn: 'Tunisian Darija' },
+  { key: 'levantine', labelAr: 'شامي', labelEn: 'Levantine', isForeign: false, languageNameEn: 'Levantine Arabic' },
+  { key: 'iraqi', labelAr: 'عراقي', labelEn: 'Iraqi', isForeign: false, languageNameEn: 'Iraqi Arabic' },
+  { key: 'yemeni', labelAr: 'يمني', labelEn: 'Yemeni', isForeign: false, languageNameEn: 'Yemeni Arabic' },
+  { key: 'en_us', labelAr: 'English (US)', labelEn: 'English (US)', isForeign: true, languageNameEn: 'American English (US)' },
+  { key: 'en_gb', labelAr: 'English (UK)', labelEn: 'English (UK)', isForeign: true, languageNameEn: 'British English (UK)' },
+  { key: 'fr', labelAr: 'French - فرنسي', labelEn: 'French', isForeign: true, languageNameEn: 'French' },
+  { key: 'es', labelAr: 'Spanish - إسباني', labelEn: 'Spanish', isForeign: true, languageNameEn: 'Spanish' },
+  { key: 'de', labelAr: 'German - ألماني', labelEn: 'German', isForeign: true, languageNameEn: 'German' },
+  { key: 'tr', labelAr: 'Turkish - تركي', labelEn: 'Turkish', isForeign: true, languageNameEn: 'Turkish' },
+  { key: 'pt', labelAr: 'Portuguese - برتغالي', labelEn: 'Portuguese', isForeign: true, languageNameEn: 'Portuguese' },
+  { key: 'it', labelAr: 'Italian - إيطالي', labelEn: 'Italian', isForeign: true, languageNameEn: 'Italian' },
+] as const;
+
+const FOREIGN_DIALECT_KEYS = new Set(['en_us', 'en_gb', 'fr', 'es', 'de', 'tr', 'pt', 'it']);
+
+const DIALECT_OVERRIDE_CONFIG: Record<string, Omit<DialectCountryConfig, 'currencyAr'>> = {
+  egyptian: {
+    dialectKey: 'egyptian',
+    dialectLabelAr: 'مصري',
+    dialectAdjectiveAr: 'اللهجة المصرية العامية',
+    vocabularyMarkers: ['دلوقتي', 'عشان', 'كده', 'بجد', 'يا سيدي', 'لحد باب البيت', 'أصلي'],
+    guidancePrompt: 'استخدم اللهجة المصرية العامية التسويقية الصميمة (مثل: دلوقتي، عشان، بجد، تحفة، لحد باب البيت، الدفع عند الاستلام، مش هتندم).',
+  },
+  saudi: {
+    dialectKey: 'saudi',
+    dialectLabelAr: 'سعودي',
+    dialectAdjectiveAr: 'اللهجة السعودية',
+    vocabularyMarkers: ['وش رايك', 'يا طويل العمر', 'الحين', 'أبشر', 'مره', 'فخامة', 'لباب بيتك'],
+    guidancePrompt: 'استخدم اللهجة السعودية البيضاء/النجدية التسويقية المقنعة (مثل: وش رايك، الحين، مرة رهيب، يوصلك لباب بيتك، الدفع عند الاستلام).',
+  },
+  gulf: {
+    dialectKey: 'gulf',
+    dialectLabelAr: 'خليجي',
+    dialectAdjectiveAr: 'اللهجة الخليجية',
+    vocabularyMarkers: ['يا هلا', 'وايد', 'الحين', 'زين', 'فخامة', 'خوش', 'الدفع عند الاستلام'],
+    guidancePrompt: 'استخدم اللهجة الخليجية الراقية والقريبة من المتسوق الخليجي (مثل: وايد حلو، الحين، يستاهل، توصيل سريع لباب البيت، الدفع عند الاستلام).',
+  },
+  moroccan: {
+    dialectKey: 'moroccan',
+    dialectLabelAr: 'مغربي',
+    dialectAdjectiveAr: 'الدارجة المغربية',
+    vocabularyMarkers: ['خويا', 'أختي', 'دابا', 'زوين بزاف', 'فابور', 'حتى للدار'],
+    guidancePrompt: 'استخدم الدارجة المغربية الواضحة لإعلانات الدفع عند الاستلام (مثل: خويا/أختي، دابا، زوين بزاف، كاليتي واعرة، التوصيل حتى لباب الدار).',
+  },
+  algerian: {
+    dialectKey: 'algerian',
+    dialectLabelAr: 'جزائري',
+    dialectAdjectiveAr: 'الدارجة الجزائرية',
+    vocabularyMarkers: ['خويا', 'خاوتي', 'درك', 'هايل بزاف', 'التوصيل لباب الدار'],
+    guidancePrompt: 'استخدم الدارجة الجزائرية المفهومة في التجارة الإلكترونية (مثل: خويا/أختي، درك، هايل بزاف، كاليتي شابة، توصيل لباب الدار).',
+  },
+  tunisian: {
+    dialectKey: 'tunisian',
+    dialectLabelAr: 'تونسي',
+    dialectAdjectiveAr: 'الدارجة التونسية',
+    vocabularyMarkers: ['توا', 'مزيان برشا', 'طيارة', 'الخلاص عند التوصيل'],
+    guidancePrompt: 'استخدم الدارجة التونسية السلسة (مثل: توا، مزيان برشا، حاجة طيارة، الخلاص عند التوصيل لباب الدار).',
+  },
+  levantine: {
+    dialectKey: 'levantine',
+    dialectLabelAr: 'شامي',
+    dialectAdjectiveAr: 'اللهجة الشامية',
+    vocabularyMarkers: ['كيفكم', 'هلق', 'هسا', 'كتير حلو', 'إشي مرتب', 'الدفع عند الاستلام'],
+    guidancePrompt: 'استخدم اللهجة الشامية القريبة والواضحة (مثل: كيفكم، هلق، كتير مرتب وعملي، التوصيل لعندك والدفع عند الاستلام).',
+  },
+  iraqi: {
+    dialectKey: 'iraqi',
+    dialectLabelAr: 'عراقي',
+    dialectAdjectiveAr: 'اللهجة العراقية',
+    vocabularyMarkers: ['شلونكم', 'هسة', 'كلش حلو', 'يخبل', 'الدفع عند الاستلام'],
+    guidancePrompt: 'استخدم اللهجة العراقية التسويقية القريبة (مثل: شلونكم، هسة، كلش عملي ويخبل، توصيل لكل المحافظات والدفع عند الاستلام).',
+  },
+  yemeni: {
+    dialectKey: 'yemeni',
+    dialectLabelAr: 'يمني',
+    dialectAdjectiveAr: 'اللهجة اليمنية',
+    vocabularyMarkers: ['حياكم', 'ذلحين', 'حالي', 'جودة عالية', 'الدفع عند الاستلام'],
+    guidancePrompt: 'استخدم اللهجة اليمنية الودودة والمفهومة (مثل: حياكم، ذلحين، جودة ممتازة، التوصيل لباب بيتك والدفع عند الاستلام).',
+  },
+  en_us: {
+    dialectKey: 'en_us',
+    dialectLabelAr: 'English (US)',
+    dialectAdjectiveAr: 'American English (US)',
+    vocabularyMarkers: ['right now', 'game-changer', 'fast shipping', 'money-back guarantee', 'limited offer'],
+    guidancePrompt: 'Write EVERYTHING (all sections, hooks, voiceover, and visual cues) STRICTLY in natural, high-converting American English (US) tailored for TikTok/Reels/Meta UGC ads.',
+  },
+  en_gb: {
+    dialectKey: 'en_gb',
+    dialectLabelAr: 'English (UK)',
+    dialectAdjectiveAr: 'British English (UK)',
+    vocabularyMarkers: ['brilliant', 'straight to your door', 'UK delivery', 'limited stock', 'proper quality'],
+    guidancePrompt: 'Write EVERYTHING (all sections, hooks, voiceover, and visual cues) STRICTLY in natural, high-converting British English (UK) tailored for TikTok/Reels/Meta UGC ads.',
+  },
+  fr: {
+    dialectKey: 'fr',
+    dialectLabelAr: 'French - فرنسي',
+    dialectAdjectiveAr: 'French (Français)',
+    vocabularyMarkers: ['incroyable', 'livraison rapide', 'offre limitée', 'qualité premium', 'commandez maintenant'],
+    guidancePrompt: 'Écrivez TOUT le contenu (sections, hooks, voix off et indications visuelles) STRICTEMENT en français naturel et persuasif adapté aux publicités UGC TikTok/Reels/Meta.',
+  },
+  es: {
+    dialectKey: 'es',
+    dialectLabelAr: 'Spanish - إسباني',
+    dialectAdjectiveAr: 'Spanish (Español)',
+    vocabularyMarkers: ['ahora mismo', 'envío rápido', 'oferta limitada', 'calidad increíble', 'pide el tuyo'],
+    guidancePrompt: 'Escribe TODO el contenido (secciones, hooks, voz en off e indicaciones visuales) ESTRICTAMENTE en español natural y persuasivo para anuncios UGC en TikTok/Reels/Meta.',
+  },
+  de: {
+    dialectKey: 'de',
+    dialectLabelAr: 'German - ألماني',
+    dialectAdjectiveAr: 'German (Deutsch)',
+    vocabularyMarkers: ['jetzt entdecken', 'schneller Versand', 'limitiertes Angebot', 'Top-Qualität', 'sofort bestellen'],
+    guidancePrompt: 'Schreibe ALLES (Abschnitte, Hooks, Voiceover und visuelle Hinweise) STRIKT auf natürlichem, verkaufsstarkem Deutsch für TikTok/Reels/Meta UGC-Anzeigen.',
+  },
+  tr: {
+    dialectKey: 'tr',
+    dialectLabelAr: 'Turkish - تركي',
+    dialectAdjectiveAr: 'Turkish (Türkçe)',
+    vocabularyMarkers: ['hemen keşfet', 'hızlı kargo', 'sınırlı stok', 'yüksek kalite', 'şimdi sipariş ver'],
+    guidancePrompt: 'TÜM içeriği (bölümler, hooklar, seslendirme ve görsel öneriler) KESİNLİKLE doğal ve yüksek dönüşümlü Türkçe olarak TikTok/Reels/Meta UGC reklamları için yaz.',
+  },
+  pt: {
+    dialectKey: 'pt',
+    dialectLabelAr: 'Portuguese - برتغالي',
+    dialectAdjectiveAr: 'Portuguese (Português)',
+    vocabularyMarkers: ['agora mesmo', 'entrega rápida', 'oferta limitada', 'qualidade incrível', 'peça já'],
+    guidancePrompt: 'Escreva TODO o conteúdo (seções, hooks, locução e sugestões visuais) ESTRITAMENTE em português natural e persuasivo para anúncios UGC no TikTok/Reels/Meta.',
+  },
+  it: {
+    dialectKey: 'it',
+    dialectLabelAr: 'Italian - إيطالي',
+    dialectAdjectiveAr: 'Italian (Italiano)',
+    vocabularyMarkers: ['subito', 'spedizione veloce', 'offerta limitata', 'qualità top', 'ordina ora'],
+    guidancePrompt: 'Scrivi TUTTO il contenuto (sezioni, hook, voce fuori campo e suggerimenti visivi) STRICTAMENTE in italiano naturale e persuasivo per inserzioni UGC su TikTok/Reels/Meta.',
+  },
+};
+
+const GLOBAL_CURRENCY_DISPLAY: Record<string, string> = {
+  EUR: 'يورو €',
+  USD: 'دولار $',
+  GBP: 'باوند £',
+  TRY: 'ليرة تركية ₺',
+  BRL: 'ريال برازيلي R$',
+  CAD: 'دولار كندي CA$',
+  AUD: 'دولار أسترالي A$',
+  NZD: 'دولار نيوزيلندي NZ$',
+  CHF: 'فرنك سويسري CHF',
+  JPY: 'ين ياباني ¥',
+  CNY: 'يوان صيني ¥',
+  INR: 'روبية هندية ₹',
+  MXN: 'بيزو مكسيكي MX$',
+  SEK: 'كرونة سويدية kr',
+  NOK: 'كرونة نرويجية kr',
+  PLN: 'زلوتي بولندي zł',
+};
+
+const FRANCOPHONE_CODES = new Set([
+  'FR', 'BE', 'LU', 'MC', 'CH', 'SN', 'CI', 'CM', 'CD', 'CG', 'GA', 'GN', 'ML', 'NE', 'BF', 'TG', 'BJ', 'TD', 'MG', 'BI', 'RW', 'HT', 'GF',
+]);
+const SPANISH_CODES = new Set([
+  'ES', 'MX', 'AR', 'CO', 'CL', 'PE', 'VE', 'EC', 'GT', 'CU', 'BO', 'DO', 'HN', 'PY', 'SV', 'NI', 'CR', 'PA', 'UY', 'PR',
+]);
+const PORTUGUESE_CODES = new Set(['PT', 'BR', 'AO', 'MZ', 'CV', 'GW', 'ST', 'TL']);
+const GERMAN_CODES = new Set(['DE', 'AT', 'LI']);
+const ITALIAN_CODES = new Set(['IT', 'SM', 'VA']);
+const TURKISH_CODES = new Set(['TR']);
+const BRITISH_ENGLISH_CODES = new Set(['GB', 'IE', 'AU', 'NZ', 'ZA', 'SG', 'HK', 'MT', 'CY', 'IN', 'PK', 'NG', 'KE', 'GH']);
+
+export function resolveCurrencyLabelAr(currencyCode: string): string {
+  const upper = String(currencyCode || 'USD').trim().toUpperCase();
+  return GLOBAL_CURRENCY_DISPLAY[upper] || upper;
+}
+
+export function inferDefaultDialectKeyForCountry(countryCode: string): string {
+  const upper = String(countryCode || '').trim().toUpperCase();
+  if (upper === 'EG' || upper === 'SD' || upper === 'LY') return 'egyptian';
+  if (upper === 'SA') return 'saudi';
+  if (['AE', 'KW', 'QA', 'BH', 'OM'].includes(upper)) return 'gulf';
+  if (upper === 'MA' || upper === 'MR') return 'moroccan';
+  if (upper === 'DZ') return 'algerian';
+  if (upper === 'TN') return 'tunisian';
+  if (['JO', 'LB', 'SY', 'PS'].includes(upper)) return 'levantine';
+  if (upper === 'IQ') return 'iraqi';
+  if (upper === 'YE') return 'yemeni';
+  if (FRANCOPHONE_CODES.has(upper)) return 'fr';
+  if (SPANISH_CODES.has(upper)) return 'es';
+  if (PORTUGUESE_CODES.has(upper)) return 'pt';
+  if (GERMAN_CODES.has(upper)) return 'de';
+  if (ITALIAN_CODES.has(upper)) return 'it';
+  if (TURKISH_CODES.has(upper)) return 'tr';
+  if (BRITISH_ENGLISH_CODES.has(upper)) return 'en_gb';
+  return 'en_us';
 }
 
 interface DialectCountryConfig {
@@ -294,86 +511,111 @@ const COUNTRY_NAME_TO_CODE: Record<string, string> = (() => {
 })();
 
 export function getAdStudioCountryOptions(): AdStudioCountryOption[] {
-  const list: AdStudioCountryOption[] = ARAB_COUNTRIES.map((c: ArabCountry) => {
-    const cfg = COUNTRY_DIALECT_CONFIG[c.code] || FUSHA_FALLBACK;
+  return GLOBAL_COUNTRIES.map((c) => {
+    const arabCfg = COUNTRY_DIALECT_CONFIG[c.code];
+    const defaultDialectKey = inferDefaultDialectKeyForCountry(c.code);
+    const overrideCfg = DIALECT_OVERRIDE_CONFIG[defaultDialectKey];
     return {
       code: c.code,
       flag: c.flag,
       nameAr: c.nameAr,
       nameEn: c.nameEn,
-      currencyAr: cfg.currencyAr,
-      dialectLabelAr: cfg.dialectLabelAr,
+      currencyAr: arabCfg?.currencyAr || resolveCurrencyLabelAr(c.currency),
+      currencyCode: c.currency,
+      region: c.region,
+      dialectKey: arabCfg?.dialectKey || defaultDialectKey,
+      dialectLabelAr: arabCfg?.dialectLabelAr || overrideCfg?.dialectLabelAr || 'English (US)',
     };
   });
-  list.push({
-    code: 'OTHER',
-    flag: '🌍',
-    nameAr: 'دولة عربية أخرى',
-    nameEn: 'Other Arab Country',
-    currencyAr: 'دولار',
-    dialectLabelAr: 'فصحى مبسطة',
-  });
-  return list;
 }
 
-export function resolveCountryDialectSpec(countryInput: string): CountryDialectSpec {
+export function resolveCountryDialectSpec(
+  countryInput: string,
+  dialectOverride?: string
+): CountryDialectSpec {
   const trimmed = String(countryInput || '').trim();
+  const upperTrim = trimmed.toUpperCase();
   const mappedCode =
-    COUNTRY_NAME_TO_CODE[trimmed.toUpperCase()] ||
+    COUNTRY_NAME_TO_CODE[upperTrim] ||
     COUNTRY_NAME_TO_CODE[trimmed] ||
     COUNTRY_NAME_TO_CODE[trimmed.toLowerCase()] ||
-    trimmed.toUpperCase();
+    (GLOBAL_COUNTRIES.some((c) => c.code === upperTrim) ? upperTrim : upperTrim);
 
-  const country = ARAB_COUNTRIES.find((c) => c.code === mappedCode);
-  const dialectCfg = COUNTRY_DIALECT_CONFIG[mappedCode];
+  const arabCountry = ARAB_COUNTRIES.find((c) => c.code === mappedCode);
+  const globalCountry = GLOBAL_COUNTRIES.find(
+    (c) =>
+      c.code === mappedCode ||
+      c.nameAr === trimmed ||
+      c.nameEn.toLowerCase() === trimmed.toLowerCase()
+  );
+  const effectiveCode = globalCountry?.code || arabCountry?.code || mappedCode;
+  const resolvedGlobal = globalCountry || (effectiveCode ? getGlobalCountry(effectiveCode) : null);
+  const arabDialectCfg = COUNTRY_DIALECT_CONFIG[effectiveCode];
+  const cleanOverride = String(dialectOverride || '').trim().toLowerCase();
+  const overrideCfg = cleanOverride ? DIALECT_OVERRIDE_CONFIG[cleanOverride] : undefined;
 
-  if (country && dialectCfg) {
+  const COUNTRY_CURRENCY_OVERRIDE: Record<string, string> = {
+    GB: 'GBP',
+    UK: 'GBP',
+    TR: 'TRY',
+    BR: 'BRL',
+    CA: 'CAD',
+    AU: 'AUD',
+    NZ: 'NZD',
+    CH: 'CHF',
+    JP: 'JPY',
+    CN: 'CNY',
+    IN: 'INR',
+    MX: 'MXN',
+    SE: 'SEK',
+    NO: 'NOK',
+    PL: 'PLN',
+  };
+  const currencyCode =
+    COUNTRY_CURRENCY_OVERRIDE[effectiveCode] ||
+    arabCountry?.currency ||
+    resolvedGlobal?.currency ||
+    'USD';
+  const currencyAr = arabDialectCfg?.currencyAr || resolveCurrencyLabelAr(currencyCode);
+
+  if (globalCountry || arabCountry) {
+    const baseKey = arabDialectCfg?.dialectKey || inferDefaultDialectKeyForCountry(effectiveCode);
+    const chosenCfg =
+      overrideCfg ||
+      arabDialectCfg ||
+      DIALECT_OVERRIDE_CONFIG[baseKey] ||
+      DIALECT_OVERRIDE_CONFIG.en_us;
+
     return {
-      countryCode: country.code,
-      countryNameAr: country.nameAr,
-      countryNameEn: country.nameEn,
-      flag: country.flag,
-      currencyAr: dialectCfg.currencyAr,
-      currencyCode: country.currency,
-      dialectKey: dialectCfg.dialectKey,
-      dialectLabelAr: dialectCfg.dialectLabelAr,
-      dialectAdjectiveAr: dialectCfg.dialectAdjectiveAr,
-      vocabularyMarkers: dialectCfg.vocabularyMarkers,
-      guidancePrompt: dialectCfg.guidancePrompt,
-      isFushaFallback: false,
+      countryCode: effectiveCode,
+      countryNameAr: arabCountry?.nameAr || resolvedGlobal?.nameAr || effectiveCode,
+      countryNameEn: arabCountry?.nameEn || resolvedGlobal?.nameEn || effectiveCode,
+      flag: arabCountry?.flag || resolvedGlobal?.flag || '🌍',
+      currencyAr,
+      currencyCode,
+      dialectKey: chosenCfg.dialectKey,
+      dialectLabelAr: chosenCfg.dialectLabelAr,
+      dialectAdjectiveAr: chosenCfg.dialectAdjectiveAr,
+      vocabularyMarkers: chosenCfg.vocabularyMarkers,
+      guidancePrompt: chosenCfg.guidancePrompt,
+      isFushaFallback: !arabDialectCfg && !FOREIGN_DIALECT_KEYS.has(chosenCfg.dialectKey),
     };
   }
 
-  if (country && !dialectCfg) {
-    return {
-      countryCode: country.code,
-      countryNameAr: country.nameAr,
-      countryNameEn: country.nameEn,
-      flag: country.flag,
-      currencyAr: FUSHA_FALLBACK.currencyAr,
-      currencyCode: country.currency,
-      dialectKey: FUSHA_FALLBACK.dialectKey,
-      dialectLabelAr: FUSHA_FALLBACK.dialectLabelAr,
-      dialectAdjectiveAr: FUSHA_FALLBACK.dialectAdjectiveAr,
-      vocabularyMarkers: FUSHA_FALLBACK.vocabularyMarkers,
-      guidancePrompt: FUSHA_FALLBACK.guidancePrompt,
-      isFushaFallback: true,
-    };
-  }
-
+  const fallbackCfg = overrideCfg || FUSHA_FALLBACK;
   return {
     countryCode: 'OTHER',
-    countryNameAr: trimmed && trimmed.toUpperCase() !== 'OTHER' ? trimmed : 'دولة عربية أخرى',
-    countryNameEn: 'Other Arab Country',
+    countryNameAr: trimmed && upperTrim !== 'OTHER' ? trimmed : 'السوق العالمي',
+    countryNameEn: 'Global Market',
     flag: '🌍',
-    currencyAr: FUSHA_FALLBACK.currencyAr,
+    currencyAr: resolveCurrencyLabelAr('USD'),
     currencyCode: 'USD',
-    dialectKey: FUSHA_FALLBACK.dialectKey,
-    dialectLabelAr: FUSHA_FALLBACK.dialectLabelAr,
-    dialectAdjectiveAr: FUSHA_FALLBACK.dialectAdjectiveAr,
-    vocabularyMarkers: FUSHA_FALLBACK.vocabularyMarkers,
-    guidancePrompt: FUSHA_FALLBACK.guidancePrompt,
-    isFushaFallback: true,
+    dialectKey: fallbackCfg.dialectKey,
+    dialectLabelAr: fallbackCfg.dialectLabelAr,
+    dialectAdjectiveAr: fallbackCfg.dialectAdjectiveAr,
+    vocabularyMarkers: fallbackCfg.vocabularyMarkers,
+    guidancePrompt: fallbackCfg.guidancePrompt,
+    isFushaFallback: !overrideCfg,
   };
 }
 
@@ -442,17 +684,29 @@ export function countScriptWords(text: string): number {
   return cleaned.split(/\s+/).filter(Boolean).length;
 }
 
+export function sanitizeScriptLanguageText(text: string): string {
+  let out = String(text || '');
+  if (!out) return '';
+  // Fix specific French phrasing glitch ("En enfin" -> "Enfin")
+  out = out.replace(/\bEn\s+enfin\b/gi, (match) => (match[0] === 'E' ? 'Enfin' : 'enfin'));
+  // Remove accidental consecutive duplicate words across Latin & Arabic scripts (e.g. "the the", "le le", "enfin enfin", "من من")
+  out = out.replace(/\b([\p{L}]{2,})\s+\1\b/giu, '$1');
+  // Normalize stray repeated spaces
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 export function estimateReadingSeconds(wordCount: number, durationSec: 15 | 30 | 60): number {
-  if (wordCount <= 0) return durationSec;
-  // Average Arabic voiceover pace in fast-paced UGC ads ~ 2.3 words/second
-  const estimated = Math.round(wordCount / 2.3);
-  return Math.max(5, estimated);
+  if (wordCount <= 0) return 0;
+  // ~2.35 words/sec matches exact UGC ad pacing: 35 words ≈ 15s, 70 words ≈ 30s, 140 words ≈ 60s
+  const estimated = Math.round(wordCount / 2.35);
+  return Math.min(durationSec, Math.max(1, estimated));
 }
 
 export function buildAdStudioPrompts(params: {
   productName: string;
   priceText: string;
   targetCountry: string;
+  dialectOverride?: string;
   keyBenefit?: string;
   targetAudience?: AdStudioAudience;
 }): {
@@ -461,33 +715,65 @@ export function buildAdStudioPrompts(params: {
   systemPrompt: string;
   userPrompt: string;
 } {
-  const spec = resolveCountryDialectSpec(params.targetCountry);
+  const spec = resolveCountryDialectSpec(params.targetCountry, params.dialectOverride);
   const productName = params.productName.trim();
   const effectivePrice = resolveEffectivePriceText(params.priceText, spec);
   const keyBenefit = (params.keyBenefit || '').trim();
   const audience = params.targetAudience || 'all';
-  const audienceAr =
-    audience === 'women'
+  const isForeignLang = FOREIGN_DIALECT_KEYS.has(spec.dialectKey);
+  const audienceLabel = isForeignLang
+    ? audience === 'women'
+      ? 'Women only'
+      : audience === 'men'
+        ? 'Men only'
+        : 'General audience (men & women)'
+    : audience === 'women'
       ? 'النساء فقط (خاطب المرأة بصيغة المؤنث المناسبة للدولة)'
       : audience === 'men'
         ? 'الرجال فقط (خاطب الرجل بصيغة المذكر المناسبة للدولة)'
         : 'الجمهور العام (نساء ورجال)';
 
-  const systemPrompt = [
-    `أنت مخرج ومؤلف إعلانات فيديو قصيرة محترف متخصص في التجارة الإلكترونية والدفع عند الاستلام (COD) في ${spec.countryNameAr}.`,
-    `يجب كتابة جميع النصوص والهوكات والتعليق الصوتي حصرياً بـ ${spec.dialectAdjectiveAr} (${spec.dialectLabelAr}).`,
-    spec.guidancePrompt,
-    `مفردات وأسلوب مميز للدولة المستهدفة: ${spec.vocabularyMarkers.join('، ')}.`,
-    `أعد المخرجات بصيغة JSON صالحة 100% فقط بدون أي نص خارج JSON أو تعليقات إضافية.`,
-  ].join('\n');
+  const systemPrompt = isForeignLang
+    ? [
+        `You are an elite short-form e-commerce video ad scriptwriter & director specializing in ${spec.countryNameEn} (${spec.currencyCode}).`,
+        `CRITICAL: Write ALL ad copy, sections, hooks, voiceover scripts, and visual cues STRICTLY in ${spec.dialectAdjectiveAr}. Do NOT write in Arabic.`,
+        spec.guidancePrompt,
+        `Market vocabulary cues: ${spec.vocabularyMarkers.join(', ')}.`,
+        `Return 100% valid JSON ONLY with no markdown fences or extra text.`,
+      ].join('\n')
+    : [
+        `أنت مخرج ومؤلف إعلانات فيديو قصيرة محترف متخصص في التجارة الإلكترونية والدفع عند الاستلام (COD) في ${spec.countryNameAr}.`,
+        `يجب كتابة جميع النصوص والهوكات والتعليق الصوتي حصرياً بـ ${spec.dialectAdjectiveAr} (${spec.dialectLabelAr}).`,
+        spec.guidancePrompt,
+        `مفردات وأسلوب مميز للدولة المستهدفة: ${spec.vocabularyMarkers.join('، ')}.`,
+        `أعد المخرجات بصيغة JSON صالحة 100% فقط بدون أي نص خارج JSON أو تعليقات إضافية.`,
+      ].join('\n');
 
-  const userPrompt = `أنشئ 3 سكربتات فيديو إعلانية كاملة ومخصصة لهذا المنتج تحديداً:
+  const userPrompt = isForeignLang
+    ? `Create 3 complete, distinct video ad scripts (15s, 30s, 60s) STRICTLY in ${spec.dialectAdjectiveAr} for this product:
+- Product / Idea: "${productName}"
+- Exact Price & Currency (must appear verbatim in every script & voiceover): "${effectivePrice}"
+- Target Market: ${spec.countryNameEn}
+- Mandatory Language: ${spec.dialectAdjectiveAr} (NO Arabic words!)
+- Key Benefit: ${keyBenefit || `Main practical benefits of "${productName}"`}
+- Target Audience: ${audienceLabel}
+
+Strict Rules:
+1. Every sentence must talk specifically about "${productName}".
+2. Write ALL text strictly in ${spec.dialectAdjectiveAr} from start to finish. NEVER repeat words back-to-back or write awkward phrases like "En enfin" (write "Enfin").
+3. Mention "${effectivePrice}" verbatim in every script and voiceover.
+4. EXACT voiceover word counts (strictly enforced):
+   - s15 voiceover: STRICTLY 30-35 words (must fit within 15 seconds)
+   - s30 voiceover: STRICTLY 60-70 words (must fit within 30 seconds)
+   - s60 voiceover: STRICTLY 130-140 words (must fit within 60 seconds)
+5. Return JSON strictly matching the schema {"s15":{"sections":{"hook","showcase","price","cta"},"voiceover","altHooks":[3],"videoCues":[{"sentence","visual"}]},"s30":{"sections":{"hook","problem","solution","offer","proof","price","cta"},"voiceover","altHooks":[3],"videoCues":[...]},"s60":{"sections":{"hook","story","problem","solution","features","offer","proof","price","cta"},"voiceover","altHooks":[3],"videoCues":[...]}}.`
+    : `أنشئ 3 سكربتات فيديو إعلانية كاملة ومخصصة لهذا المنتج تحديداً:
 - المنتج أو الفكرة: "${productName}"
 - السعر والعملة الدقيقة (يجب ذكرها نصياً داخل كل سكربت بدون تغيير): "${effectivePrice}"
 - الدولة المستهدفة: ${spec.countryNameAr}
 - اللهجة الإلزامية: ${spec.dialectLabelAr} (${spec.dialectAdjectiveAr})
 - الميزة الأساسية: ${keyBenefit || `أبرز المميزات الواقعية والعملية لمنتج "${productName}"`}
-- الجمهور المستهدف: ${audienceAr}
+- الجمهور المستهدف: ${audienceLabel}
 
 شروط صارمة:
 1. كل جملة في السكربتات الثلاثة يجب أن تتكلم عن "${productName}" نفسه ومشاكله واستخدامه الفعلي (لا تكتب قالباً عاماً يصلح لأي منتج).
@@ -502,7 +788,7 @@ export function buildAdStudioPrompts(params: {
       "price": "ذكر السعر ${effectivePrice} بوضوح وجاذبية",
       "cta": "دعوة سريعة للطلب والدفع عند الاستلام"
     },
-    "voiceover": "نص التعليق الصوتي المتصل للسكربت كامل (30-40 كلمة) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
+    "voiceover": "نص التعليق الصوتي المتصل للسكربت كامل (30-35 كلمة بالضبط) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
     "altHooks": ["هوك بديل 1", "هوك بديل 2", "هوك بديل 3"],
     "videoCues": [
       {"sentence": "الجملة الأولى من التعليق الصوتي", "visual": "وصف اللقطة المصاحبة لها في الفيديو"},
@@ -520,7 +806,7 @@ export function buildAdStudioPrompts(params: {
       "price": "السعر ${effectivePrice} مع طمأنة الدفع عند الاستلام",
       "cta": "دعوة واضحة للطلب الآن"
     },
-    "voiceover": "نص التعليق الصوتي المتصل الكامل لمدة 30 ثانية (60-78 كلمة) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
+    "voiceover": "نص التعليق الصوتي المتصل الكامل لمدة 30 ثانية (60-70 كلمة بالضبط) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
     "altHooks": ["هوك بديل 1", "هوك بديل 2", "هوك بديل 3"],
     "videoCues": [
       {"sentence": "جملة من التعليق الصوتي", "visual": "ما يظهر في الفيديو"},
@@ -541,7 +827,7 @@ export function buildAdStudioPrompts(params: {
       "price": "ذكر السعر ${effectivePrice} مع الدفع عند الاستلام",
       "cta": "دعوة قوية للطلب قبل نفاذ الكمية"
     },
-    "voiceover": "نص التعليق الصوتي المتصل الكامل لمدة 60 ثانية (120-150 كلمة) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
+    "voiceover": "نص التعليق الصوتي المتصل الكامل لمدة 60 ثانية (130-140 كلمة بالضبط) بـ ${spec.dialectLabelAr} ويحتوي على ${effectivePrice}",
     "altHooks": ["هوك بديل 1", "هوك بديل 2", "هوك بديل 3"],
     "videoCues": [
       {"sentence": "جملة من التعليق الصوتي", "visual": "ما يظهر في الفيديو"},
@@ -738,19 +1024,25 @@ function parseSingleScriptBlock(
       ? (obj.sections as Record<string, unknown>)
       : obj;
 
-  const sections = buildSectionSchema(durationSec, rawSections, effectivePrice, spec);
-  const rawVoiceover = asNonEmptyString(obj.voiceover);
+  const sections = buildSectionSchema(durationSec, rawSections, effectivePrice, spec).map((s) => ({
+    ...s,
+    text: sanitizeScriptLanguageText(s.text),
+  }));
+  const rawVoiceover = sanitizeScriptLanguageText(asNonEmptyString(obj.voiceover));
   const assembledFromSections = sections.map((s) => s.text).filter(Boolean).join(' ');
   const baseVoiceover = rawVoiceover || assembledFromSections;
   if (!baseVoiceover || baseVoiceover.length < 15) {
     throw new Error(`EMPTY_VOICEOVER_${durationSec}`);
   }
 
-  const voiceover = ensureVerbatimPrice(baseVoiceover, effectivePrice, spec);
+  const voiceover = sanitizeScriptLanguageText(ensureVerbatimPrice(baseVoiceover, effectivePrice, spec));
   const wordCount = countScriptWords(voiceover);
   const readingSeconds = estimateReadingSeconds(wordCount, durationSec);
-  const altHooks = normalizeAltHooks(obj.altHooks, sections[0]?.text || '');
-  const videoCues = normalizeVideoCues(obj.videoCues, voiceover, productName);
+  const altHooks = normalizeAltHooks(obj.altHooks, sections[0]?.text || '').map(sanitizeScriptLanguageText);
+  const videoCues = normalizeVideoCues(obj.videoCues, voiceover, productName).map((cue) => ({
+    ...cue,
+    sentence: sanitizeScriptLanguageText(cue.sentence),
+  }));
 
   return {
     durationSec,
@@ -770,11 +1062,12 @@ export function parseAndValidateAdStudioResult(params: {
   productName: string;
   priceText: string;
   targetCountry: string;
+  dialectOverride?: string;
   keyBenefit?: string;
   targetAudience?: AdStudioAudience;
   providerUsed?: string;
 }): AdStudioOutput {
-  const spec = resolveCountryDialectSpec(params.targetCountry);
+  const spec = resolveCountryDialectSpec(params.targetCountry, params.dialectOverride);
   const productName = params.productName.trim();
   const effectivePrice = resolveEffectivePriceText(params.priceText, spec);
   const parsed = extractJsonObject(params.rawContent);

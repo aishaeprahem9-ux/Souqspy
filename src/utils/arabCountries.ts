@@ -488,8 +488,8 @@ export function summarizeSmartSaturation(params: {
     }
     return {
       headline: isRtl
-        ? 'اكتب اسم أي منتج لحساب خريطة التشبع الحقيقية عبر الدول العربية المفعلة'
-        : 'Type any product name to calculate real market saturation across active Arab markets',
+        ? 'اكتب اسم أي منتج لحساب خريطة التشبع الحقيقية عبر دول العالم'
+        : 'Type any product name to calculate real market saturation across global markets',
       recommendation: null,
       goldenCountryCode: null,
     };
@@ -516,8 +516,8 @@ export function summarizeSmartSaturation(params: {
         ? `منافسة مرتفعة في كل الأسواق (${lowest.adCount} إعلان نشط في كل دولة)`
         : `High competition across all markets (${lowest.adCount}+ ads per country)`,
       recommendation: isRtl
-        ? `جميع الدول المفعلة مزدحمة في ${cleanProduct} — جرب كلمة وصفية أدق (مثل موديل أو فئة فرعية) للعثور على فرصة أقل منافسة`
-        : `All enabled countries are crowded for ${cleanProduct} — try a more specific sub-niche keyword to uncover low-competition markets`,
+        ? `جميع الدول المختارة مزدحمة في ${cleanProduct} — جرب كلمة وصفية أدق (مثل موديل أو فئة فرعية) للعثور على فرصة أقل منافسة`
+        : `All selected countries are crowded for ${cleanProduct} — try a more specific sub-niche keyword to uncover low-competition markets`,
       goldenCountryCode: null,
     };
   }

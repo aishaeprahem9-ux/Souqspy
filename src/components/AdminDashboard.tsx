@@ -25,6 +25,7 @@ import {
   XCircle,
   AlertTriangle,
 } from 'lucide-react';
+import { AutomatedPaymentsAdminPanel } from './admin/AutomatedPaymentsAdminPanel';
 import {
   Timestamp,
   addDoc,
@@ -1222,6 +1223,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
         </div>
       </header>
+      <div className="max-w-7xl mx-auto px-6 pt-6">
+        <AutomatedPaymentsAdminPanel />
+      </div>
 
       <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
         {/* Tabs */}
@@ -2787,8 +2791,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </h3>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {isRtl
-                      ? 'الموقع يحتاج مفتاحين فقط في ملف .env على السيرفر — البروكسي مدمج داخل روبوت Apify ولا يحتاج أي مفتاح منفصل.'
-                      : 'Only 2 server .env keys are required — proxy is built inside the Apify actor.'}
+                      ? 'الموقع يحتاج مفتاحين فقط في ملف .env على السيرفر — البروكسي مدمج داخل مصدر البيانات المباشر ولا يحتاج أي مفتاح منفصل.'
+                      : 'Only 2 server .env keys are required — proxy is built inside the live data provider.'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs font-semibold">
@@ -2802,14 +2806,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     }`}
                   >
                     {serverEnvStatus?.apifyActorStatus?.primaryStopped
-                      ? 'الروبوت واقف'
+                      ? 'المصدر متوقف'
                       : serverEnvStatus?.apifyConfigured
                         ? isRtl
-                          ? 'روبوت Apify: جاهز'
-                          : 'Apify Actor: Ready'
+                          ? 'مصدر البيانات: جاهز'
+                          : 'Data Source: Ready'
                         : isRtl
-                          ? 'Apify: بانتظار المفتاح'
-                          : 'Apify: Key Needed'}
+                          ? 'مصدر البيانات: بانتظار المفتاح'
+                          : 'Data Source: Key Needed'}
                   </span>
                 </div>
               </div>
@@ -2818,17 +2822,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-extrabold text-slate-900">
-                      {isRtl ? '1. مفتاح Apify (مصدر الإعلانات الحقيقية)' : '1. Apify Key (Real Ads Source)'}
+                      {isRtl ? '1. مفتاح مصدر البيانات (الإعلانات الحقيقية)' : '1. Data Source Key (Real Ads)'}
                     </span>
                     <span className={`text-xs font-mono font-bold ${serverEnvStatus?.apifyConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
                       {serverEnvStatus?.apifyConfigured ? 'ON' : 'OFF'}
                     </span>
                   </div>
                   <ul className="text-xs text-slate-600 space-y-1">
-                    <li>• الروبوت الأساسي: <span dir="ltr" className="font-mono font-semibold text-slate-800">automation-lab/facebook-ads-library</span> ($0.50 / 1k Starter · $0.575 / 1k مجاني)</li>
-                    <li>• الروبوت البديل التلقائي: <span dir="ltr" className="font-mono font-semibold text-slate-800">harshmaur/facebook-ads-library-scraper</span> ($0.50 / 1k)</li>
-                    <li>• البروكسي مدمج جوه الروبوت (ممنوع استخدام apify/facebook-ads-scraper أو طلب مفتاح Proxy)</li>
-                    <li>• استراتيجية التوفير: استخدام المجاني ($5/شهر) قبل Starter، كاش كل 6 ساعات، وحفظ الإعلانات القديمة للعميل.</li>
+                    <li>• المصدر الأساسي: بيانات حقيقية ومحدثة</li>
+                    <li>• المصدر البديل التلقائي: تحوّل تلقائي عند الحاجة بدون انقطاع</li>
+                    <li>• البروكسي مدمج داخلياً ولا يحتاج مفتاح منفصل</li>
+                    <li>• استراتيجية التوفير: كاش كل 6 ساعات وحفظ الإعلانات للعميل.</li>
                   </ul>
                 </div>
 

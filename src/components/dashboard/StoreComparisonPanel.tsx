@@ -201,22 +201,22 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
       if (fresh.length === 0) {
         setBanner({
           type: 'error',
-          text: 'لا توجد بيانات حقيقية لهذا المنافس في Apify، جرب منافس تاني',
+          text: 'لا توجد بيانات حقيقية لهذا المنافس حالياً، جرب منافس تاني',
         });
       } else {
         setBanner({
           type: 'success',
           text: isRtl
-            ? `تم تحديث إعلانات Apify الحقيقية (${fresh.length} إعلان).`
-            : `Refreshed real Apify ads (${fresh.length} ads).`,
+            ? `تم تحديث الإعلانات الحقيقية (${fresh.length} إعلان).`
+            : `Refreshed real ads (${fresh.length} ads).`,
         });
       }
     } catch {
       setBanner({
         type: 'error',
         text: isRtl
-          ? 'تعذر تحديث بيانات Apify من قاعدة البيانات حالياً. لن يتم توليد بيانات وهمية.'
-          : 'Failed to refresh Apify data from database. No fake data will be generated.',
+          ? 'تعذر تحديث البيانات الحقيقية من قاعدة البيانات حالياً. لن يتم توليد بيانات وهمية.'
+          : 'Failed to refresh real data from database. No fake data will be generated.',
       });
     } finally {
       setSyncingApify(false);
@@ -367,8 +367,8 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
           <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
           <span>
             {isRtl
-              ? 'بيانات متجرك (الطلبات والإيرادات) خاصة بك وحدك ولا يراها أي مستخدم أو منافس. بيانات المنافسين تُجمع فقط من الإعلانات العامة (Apify).'
-              : 'Your private orders and revenue are strictly owner-only. Competitor metrics come solely from public Apify ads.'}
+              ? 'بيانات متجرك (الطلبات والإيرادات) خاصة بك وحدك ولا يراها أي مستخدم أو منافس. بيانات المنافسين تُجمع فقط من الإعلانات العامة.'
+              : 'Your private orders and revenue are strictly owner-only. Competitor metrics come solely from public ads.'}
           </span>
         </div>
 
@@ -683,7 +683,7 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  مصدر البيانات: إعلانات Apify الحقيقية - آخر تحديث:{' '}
+                  مصدر البيانات: إعلانات حقيقية ومحدثة - آخر تحديث:{' '}
                   {formatApifyAgeAr(comparison.dataSourceLog.ageMinutes)}
                 </span>
               </div>
@@ -705,7 +705,7 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
               className="text-xs font-mono text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2"
               dir="ltr"
             >
-              Total ads found in Apify: {comparison.dataSourceLog.totalAdsFoundInApify} ads, Last sync:{' '}
+              Total ads found: {comparison.dataSourceLog.totalAdsFoundInApify} ads, Last sync:{' '}
               {new Date(comparison.dataSourceLog.lastSyncIso).toLocaleString('en-US')}
             </div>
 
@@ -806,8 +806,8 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
                 <Sparkles className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-base font-extrabold">
                   {isRtl
-                    ? 'توصيات محسوبة من بيانات Apify الحقيقية فقط'
-                    : 'Recommendations Calculated Strictly From Real Apify Data'}
+                    ? 'توصيات محسوبة من بيانات حقيقية ومحدثة فقط'
+                    : 'Recommendations Calculated Strictly From Real Data'}
                 </h3>
               </div>
               <span className="text-[11px] font-bold text-emerald-300">
@@ -1196,12 +1196,12 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
                 >
                   <AlertCircle className="w-7 h-7 text-slate-400 mx-auto" />
                   <p className="text-sm font-extrabold text-slate-800">
-                    لا توجد بيانات حقيقية لهذا المنافس في Apify، جرب منافس تاني
+                    لا توجد بيانات حقيقية لهذا المنافس حالياً، جرب منافس تاني
                   </p>
                   <p className="text-xs text-slate-500">
                     {isRtl
-                      ? 'لا يتم توليد بيانات منافسين بالذكاء الاصطناعي — المقارنة تعتمد حصرياً على إعلانات Apify الحقيقية.'
-                      : 'No AI-generated competitor data is used — comparison relies strictly on real Apify ads.'}
+                      ? 'لا يتم توليد بيانات منافسين بالذكاء الاصطناعي — المقارنة تعتمد حصرياً على الإعلانات الحقيقية.'
+                      : 'No AI-generated competitor data is used — comparison relies strictly on real ads.'}
                   </p>
                 </div>
               ) : (

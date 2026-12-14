@@ -16,8 +16,7 @@ export type FeatureId =
   | 'influencers-suppliers'
   | 'white-label'
   | 'team-accounts'
-  | 'arabic-pdf'
-  | 'multi-store';
+  | 'arabic-pdf';
 
 export interface FeatureCatalogItem {
   id: FeatureId;
@@ -179,18 +178,6 @@ export const FEATURE_CATALOG: readonly FeatureCatalogItem[] = [
       'بيجهزلك تقرير PDF عربي منظم فيه تحليل المنتجات والمنافسين باسم وكالتك جاهز تبعته لعميلك.',
     expandDescEn:
       'Exports formatted Arabic PDF client reports containing product and competitor findings under your brand.',
-  },
-  {
-    id: 'multi-store',
-    dashboardTabId: 'multi-store',
-    relatedTabs: ['multi-store'],
-    tier: 'AGENCY',
-    nameAr: 'إدارة المتاجر المتعددة',
-    nameEn: 'Multi-Store Manager',
-    expandDescAr:
-      'تربط وتتابع متاجر عملائك المتعددة على سلة وزد وشوبيفاي ومنافسين كل متجر من لوحة تحكم واحدة.',
-    expandDescEn:
-      'Organize multiple Salla, Zid, and Shopify client stores and track their market niches from one view.',
   },
 ] as const;
 
@@ -400,10 +387,10 @@ export function getFeatureLockAlert(
       subscribeUrl: '/subscribe?plan=PRO',
       titleAr: feature.nameAr,
       titleEn: feature.nameEn,
-      messageAr: 'الميزة دي في باقة الاحترافية PRO - 2,500، اشترك فيها عشان تفتحها',
-      messageEn: 'This feature is in PRO (2,500 EGP). Subscribe to PRO to unlock it.',
-      ctaLabelAr: 'اشترك في PRO',
-      ctaLabelEn: 'Subscribe to PRO',
+      messageAr: 'الميزة دي في باقة Pro ($48 شهرياً)، اشترك فيها عشان تفتحها',
+      messageEn: 'This feature is in Pro ($48/month). Subscribe to Pro to unlock it.',
+      ctaLabelAr: 'اشترك في Pro',
+      ctaLabelEn: 'Subscribe to Pro',
     };
   }
 
@@ -415,9 +402,9 @@ export function getFeatureLockAlert(
     subscribeUrl: '/subscribe?plan=AGENCY',
     titleAr: feature.nameAr,
     titleEn: feature.nameEn,
-    messageAr: 'الميزة دي في باقة الوكالات AGENCY - 6,500، اشترك فيها عشان تفتحها',
-    messageEn: 'This feature is in AGENCY (6,500 EGP). Subscribe to AGENCY to unlock it.',
-    ctaLabelAr: 'اشترك في AGENCY',
-    ctaLabelEn: 'Subscribe to AGENCY',
+    messageAr: 'الميزة دي في باقة Agency ($140 شهرياً)، اشترك فيها عشان تفتحها',
+    messageEn: 'This feature is in Agency ($140/month). Subscribe to Agency to unlock it.',
+    ctaLabelAr: 'اشترك في Agency',
+    ctaLabelEn: 'Subscribe to Agency',
   };
 }

@@ -811,8 +811,8 @@ export const AdvertiserSpyPanel: React.FC<AdvertiserSpyPanelProps> = ({
             <>
               <p className="text-sm text-slate-600 font-semibold">
                 {isRtl
-                  ? 'اكتب اسم منتج أو صفحة واضغط زر البحث لجلب الإعلانات الحقيقية مباشرة من Apify.'
-                  : 'Enter a product or page name and click Search to fetch real ads directly from Apify.'}
+                  ? 'اكتب اسم منتج أو صفحة واضغط زر البحث لجلب الإعلانات الحقيقية مباشرة.'
+                  : 'Enter a product or page name and click Search to fetch real ads directly.'}
               </p>
               {nicheQuery.trim() && (
                 <button
