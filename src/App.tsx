@@ -131,6 +131,7 @@ function SouqSpyApp() {
   const [showPersistenceTest, setShowPersistenceTest] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const loginInFlightRef = useRef(false);
 
   const [rawPlans, setRawPlans] = useState<PlanRecord[]>(DEFAULT_PLANS);
   const [usdRate, setUsdRate] = useState<number | null>(null);
@@ -895,19 +896,44 @@ function SouqSpyApp() {
   };
 
   const handleGoogleLogin = async () => {
+    if (loginInFlightRef.current) return;
+    loginInFlightRef.current = true;
     setAuthError(null);
     setAuthLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : lang === 'ar'
-            ? 'تعذر تسجيل الدخول عبر Google'
-            : 'Google Sign-In failed'
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      const message = err instanceof Error ? err.message : '';
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError(null);
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          lang === 'ar'
+            ? 'تم حظر نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة (Pop-ups) ثم حاول مرة أخرى.'
+            : 'Sign-in popup was blocked. Please allow pop-ups and try again.'
+        );
+      } else if (
+        message.includes('INTERNAL ASSERTION FAILED') ||
+        message.includes('Pending promise was never set')
+      ) {
+        setAuthError(
+          lang === 'ar'
+            ? 'تعارضت نافذة تسجيل الدخول. أغلق أي نافذة مفتوحة وحاول مرة أخرى.'
+            : 'Sign-in popup conflicted with a previous attempt. Please close any open popup and try again.'
+        );
+      } else {
+        setAuthError(
+          message ||
+            (lang === 'ar' ? 'تعذر تسجيل الدخول عبر Google' : 'Google Sign-In failed')
+        );
+      }
     } finally {
+      loginInFlightRef.current = false;
       setAuthLoading(false);
     }
   };

@@ -57,7 +57,7 @@ export type RunAdStudioResponse =
     }
   | {
       ok: false;
-      status: 400 | 402 | 502;
+      status: 400 | 402 | 500 | 502;
       error: string;
       noCreditDeductedNotice: string;
       creditsDeducted: 0;
@@ -72,13 +72,58 @@ function mapCountryToCoArenaDialect(countryCode: string): ArabDialect {
   return 'egyptian';
 }
 
+function extractReadableErrorMessage(err: unknown): string {
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : err && typeof err === 'object' && 'message' in err
+          ? String((err as { message?: unknown }).message ?? '')
+          : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return 'خطأ غير معروف أثناء الاتصال بـ Gemini';
+  // Try unpacking JSON error bodies returned by @google/genai SDK
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { error?: { message?: string; status?: string } };
+      if (parsed?.error?.message) {
+        return parsed.error.status
+          ? `${parsed.error.status}: ${parsed.error.message}`
+          : parsed.error.message;
+      }
+    } catch {
+      // fall back to trimmed string
+    }
+  }
+  return trimmed.length > 350 ? `${trimmed.slice(0, 350)}...` : trimmed;
+}
+
+function isFatalAuthOrKeyError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('api key not valid') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  );
+}
+
 async function generateWithGeminiFallback(params: {
   geminiApiKey: string;
   systemPrompt: string;
   userPrompt: string;
 }): Promise<{ content: string; providerUsed: string }> {
   const ai = new GoogleGenAI({ apiKey: params.geminiApiKey });
-  const models = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
+  const models = [
+    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-2.0-flash',
+  ] as const;
   let lastError: unknown = null;
 
   for (const model of models) {
@@ -96,12 +141,17 @@ async function generateWithGeminiFallback(params: {
       if (text) {
         return { content: text, providerUsed: `Gemini (${model})` };
       }
+      lastError = new Error(`Gemini (${model}) returned an empty response.`);
     } catch (err) {
       lastError = err;
+      const msg = extractReadableErrorMessage(err);
+      if (isFatalAuthOrKeyError(msg)) {
+        throw new Error(msg);
+      }
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error('GEMINI_STUDIO_FAILED');
+  throw new Error(extractReadableErrorMessage(lastError));
 }
 
 export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<RunAdStudioResponse> {
@@ -169,6 +219,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
   const coArenaDialect = mapCountryToCoArenaDialect(spec.countryCode);
 
   let validatedOutput: AdStudioOutput | null = null;
+  let lastAiError: string | null = null;
 
   if (params.customAiRunner) {
     try {
@@ -187,15 +238,33 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
         targetAudience,
         providerUsed: customRes.providerUsed,
       });
-    } catch {
+      if (!validatedOutput) {
+        lastAiError = 'الرد الراجع من الذكاء الاصطناعي غير مطابق للصيغة المطلوبة';
+      }
+    } catch (err) {
       validatedOutput = null;
+      lastAiError = extractReadableErrorMessage(err);
     }
   } else {
+    const hasCoArenaKey = Boolean(params.coarenaApiKey && params.coarenaApiKey.trim());
+    const hasGeminiKey = Boolean(params.geminiApiKey && params.geminiApiKey.trim());
+
+    if (!hasCoArenaKey && !hasGeminiKey) {
+      return {
+        ok: false,
+        status: 500,
+        error: 'المفتاح مش متظبط على Vercel',
+        noCreditDeductedNotice: 'فشل التوليد، لم يتم خصم أي كريديت',
+        creditsDeducted: 0,
+        remainingCredits: preCheck.unlimited ? undefined : preCheck.remainingCredits,
+      };
+    }
+
     // Attempt 1: CoArena Chain (if configured)
-    if (params.coarenaApiKey && params.coarenaApiKey.trim()) {
+    if (hasCoArenaKey) {
       try {
         const coRes = await executeCoArenaChain({
-          apiKey: params.coarenaApiKey.trim(),
+          apiKey: params.coarenaApiKey!.trim(),
           systemPrompt,
           userPrompt,
           dialect: coArenaDialect,
@@ -214,16 +283,20 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
           targetAudience,
           providerUsed: coRes.ui_label_en,
         });
-      } catch {
+        if (!validatedOutput) {
+          lastAiError = 'الرد الراجع من CoArena غير مطابق للصيغة المطلوبة';
+        }
+      } catch (err) {
         validatedOutput = null;
+        lastAiError = extractReadableErrorMessage(err);
       }
     }
 
-    // Attempt 2: Real Gemini SDK fallback (@google/genai)
-    if (!validatedOutput && params.geminiApiKey && params.geminiApiKey.trim()) {
+    // Attempt 2: Real Gemini SDK (@google/genai) reading GEMINI_API_KEY from process.env
+    if (!validatedOutput && hasGeminiKey) {
       try {
         const gemRes = await generateWithGeminiFallback({
-          geminiApiKey: params.geminiApiKey.trim(),
+          geminiApiKey: params.geminiApiKey!.trim(),
           systemPrompt,
           userPrompt,
         });
@@ -237,8 +310,12 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
           targetAudience,
           providerUsed: gemRes.providerUsed,
         });
-      } catch {
+        if (!validatedOutput) {
+          lastAiError = 'الرد الراجع من Gemini غير مطابق للصيغة المطلوبة';
+        }
+      } catch (err) {
         validatedOutput = null;
+        lastAiError = extractReadableErrorMessage(err);
       }
     }
   }
@@ -248,7 +325,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
     return {
       ok: false,
       status: 502,
-      error: 'حصل خطأ، دوس حاول تاني',
+      error: lastAiError || 'حصل خطأ، دوس حاول تاني',
       noCreditDeductedNotice: 'فشل التوليد، لم يتم خصم أي كريديت',
       creditsDeducted: 0,
       remainingCredits: preCheck.unlimited ? undefined : preCheck.remainingCredits,

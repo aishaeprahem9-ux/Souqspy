@@ -206,8 +206,29 @@ test('runAdStudioGeneration deducts 0 credits when AI generation fails or return
 
   assert.equal(failedRes.ok, false);
   assert.equal(failedRes.creditsDeducted, 0);
-  assert.equal(failedRes.error, 'حصل خطأ، دوس حاول تاني');
+  assert.equal(failedRes.error, 'AI_UPSTREAM_TIMEOUT');
   assert.equal(failedRes.noCreditDeductedNotice, 'فشل التوليد، لم يتم خصم أي كريديت');
+  assert.equal(Number(store.get('credits:SOUQ-STUDIO-1')), 10.0);
+
+  // Missing GEMINI_API_KEY and COARENA_API_KEY must return explicit Vercel setup error with 0 credit deduction
+  const missingKeyRes = await runAdStudioGeneration({
+    uid: 'uid-studio-1',
+    email: 'user@example.com',
+    userId: 'SOUQ-STUDIO-1',
+    plan: 'PRO',
+    aiUnlimited: false,
+    isAdmin: false,
+    fallbackCredits: 10.0,
+    productName: 'عباية',
+    priceText: '300 ريال',
+    targetCountry: 'SA',
+    upstashConfig: TEST_UPSTASH,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(missingKeyRes.ok, false);
+  assert.equal(missingKeyRes.status, 500);
+  assert.equal(missingKeyRes.error, 'المفتاح مش متظبط على Vercel');
+  assert.equal(missingKeyRes.creditsDeducted, 0);
   assert.equal(Number(store.get('credits:SOUQ-STUDIO-1')), 10.0);
 
   // Also test insufficient balance (< 0.1) blocks without calling AI

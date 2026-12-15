@@ -673,10 +673,11 @@ export async function generateAdStudioScriptsClient(params: {
         userId: user.user_id || '',
       }),
     });
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error && err.message ? err.message : 'تعذر الاتصال بالسيرفر';
     return {
       ok: false,
-      error: 'حصل خطأ، دوس حاول تاني',
+      error: `تعذر الاتصال بواجهة التوليد (/api/ai/studio): ${reason}`,
       noCreditDeductedNotice: 'فشل التوليد، لم يتم خصم أي كريديت',
       creditsDeducted: 0,
     };
@@ -709,9 +710,15 @@ export async function generateAdStudioScriptsClient(params: {
     } catch {
       // ignore logging failure
     }
+    const serverError =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : isHtmlOrInvalid
+          ? `واجهة التوليد (/api/ai/studio) غير متاحة أو رجعت HTML (HTTP ${response.status})`
+          : `فشل التوليد (HTTP ${response.status})`;
     return {
       ok: false,
-      error: data?.error || 'حصل خطأ، دوس حاول تاني',
+      error: serverError,
       noCreditDeductedNotice: data?.noCreditDeductedNotice || 'فشل التوليد، لم يتم خصم أي كريديت',
       creditsDeducted: 0,
       remainingCredits: data?.remainingCredits,
