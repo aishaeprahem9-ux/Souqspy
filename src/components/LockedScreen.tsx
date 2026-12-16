@@ -1,21 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
-  Clock,
   Copy,
-  CreditCard,
   Loader2,
   Lock,
   LogOut,
-  QrCode,
-  RefreshCw,
+  MessageCircle,
+  Send,
   ShieldCheck,
-  Smartphone,
+  Upload,
+  Wallet,
 } from 'lucide-react';
-import { auth } from '../firebase';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { db } from '../firebase';
 import {
   FIXED_USD_PLAN_PRICES,
   computeDynamicEgpPrices,
@@ -27,6 +27,10 @@ import {
   type PlanId,
   type PlanRecord,
 } from '../utils/pricing';
+import {
+  compressReceiptImageBeforeUpload,
+  uploadPaymentReceiptToCloudinary,
+} from '../services/apiClient';
 import type {
   AlertDoc,
   CollectionDoc,
@@ -67,17 +71,6 @@ interface LockedScreenProps {
   onNavigateLegal?: (page: 'privacy' | 'terms' | 'refund') => void;
 }
 
-interface UsdtInvoice {
-  orderId: string;
-  amountUsd: number;
-  payAmount: number;
-  payAddress: string;
-  qrCodeUrl: string;
-  expiresAt: string;
-}
-
-type CheckoutStatus = 'idle' | 'pending' | 'confirmed' | 'failed';
-
 export const LockedScreen: React.FC<LockedScreenProps> = ({
   lang,
   user,
@@ -87,8 +80,11 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
   plans,
   usdRate,
   fxSnapshot = null,
+  paymentMethods,
+  whatsappNumber,
   selectedCurrency,
   onSelectCurrency,
+  payments,
   favorites,
   collections,
   followedCompetitors,
@@ -97,7 +93,6 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
   onGoogleLogin,
   authLoading = false,
   onOpenPersistenceTest,
-  onPlanActivated,
   onSignOut,
   onBackToLanding,
   onNavigateLegal,
@@ -105,43 +100,32 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
   const isRtl = lang === 'ar';
   const enabledPlans = plans.filter((p) => p.enabled);
 
+  // Strictly display ONLY active payment methods added by the admin — live synced via Firestore
+  const activeMethods = useMemo(
+    () => paymentMethods.filter((m) => Boolean(m.active)),
+    [paymentMethods]
+  );
+
   const [selectedPlan, setSelectedPlan] = useState<PlanId>(initialPlan || 'PRO');
-  const [customerName, setCustomerName] = useState(user?.name || '');
-  const [customerEmail, setCustomerEmail] = useState(user?.gmail || '');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [selectedMethodId, setSelectedMethodId] = useState<string>('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [senderName, setSenderName] = useState(user?.name || '');
   const [txReference, setTxReference] = useState('');
-  const [daftarCashLoading, setDaftarCashLoading] = useState(false);
-  const [usdtLoading, setUsdtLoading] = useState(false);
-  const [wePayNumber, setWePayNumber] = useState('01500000000');
-  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
-  const [checkoutStatus, setCheckoutStatus] = useState<CheckoutStatus>('idle');
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
-  const [usdtInvoice, setUsdtInvoice] = useState<UsdtInvoice | null>(null);
-  const [copiedAddr, setCopiedAddr] = useState(false);
-  const [copiedWePay, setCopiedWePay] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
 
-  const liveRate = fxSnapshot?.rawApiRate || usdRate || 49;
-  const computed = computeDynamicEgpPrices(liveRate);
-  const pricesEgp = fxSnapshot?.pricesEgp || computed.pricesEgp;
-  const effectiveRate = fxSnapshot?.effectiveRate || computed.effectiveRate;
-
-  // Whole EGP only, no piasters
-  const selectedPlanEgp = Math.round(pricesEgp[selectedPlan]);
-  const selectedPlanUsd = FIXED_USD_PLAN_PRICES[selectedPlan];
-  const isEgyptianView = selectedCurrency === 'EGP';
-
+  // Keep selected method always valid when admin adds/deletes/disables methods live
   useEffect(() => {
-    fetch('/api/public/payment-config')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { ok?: boolean; wePayNumber?: string } | null) => {
-        if (data?.ok && data.wePayNumber) {
-          setWePayNumber(data.wePayNumber);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    if (activeMethods.length === 0) {
+      setSelectedMethodId('');
+      return;
+    }
+    if (!activeMethods.some((m) => m.id === selectedMethodId)) {
+      setSelectedMethodId(activeMethods[0].id);
+    }
+  }, [activeMethods, selectedMethodId]);
 
   useEffect(() => {
     if (initialPlan === 'STARTER' || initialPlan === 'PRO' || initialPlan === 'AGENCY') {
@@ -150,204 +134,142 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
   }, [initialPlan]);
 
   useEffect(() => {
-    if (user?.name && !customerName) setCustomerName(user.name);
-    if (user?.gmail && !customerEmail) setCustomerEmail(user.gmail);
-  }, [user?.name, user?.gmail, customerName, customerEmail]);
-
-  // Poll active order (DaftarCash or USDT) until confirmed/failed
-  useEffect(() => {
-    if (!activeOrderId || checkoutStatus !== 'pending') return;
-    let cancelled = false;
-    const poll = setInterval(async () => {
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        if (!token || cancelled) return;
-        const res = await fetch(`/api/payments/status/${encodeURIComponent(activeOrderId)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as { ok?: boolean; payment?: { status?: string } };
-        const st = data.payment?.status;
-        if (st === 'succeeded') {
-          const msg = isRtl
-            ? 'تم تأكيد الدفع (Payment Confirmed) وتفعيل اشتراكك لمدة 30 يوماً!'
-            : 'Payment Confirmed — your 30-day subscription is now active!';
-          setCheckoutStatus('confirmed');
-          setPaymentSuccess(msg);
-          setUsdtInvoice(null);
-          onPlanActivated?.(msg);
-        } else if (st === 'failed' || st === 'expired') {
-          setCheckoutStatus('failed');
-          setPaymentError(
-            st === 'expired' ? 'انتهت مهلة الدفع، اطلب عنوان جديد' : 'فشل تأكيد الدفع — Payment Failed'
-          );
-        }
-      } catch {
-        // Silent retry
-      }
-    }, 6000);
-    return () => {
-      cancelled = true;
-      clearInterval(poll);
-    };
-  }, [activeOrderId, checkoutStatus, isRtl, onPlanActivated]);
-
-  // 15-minute countdown for USDT TRC20 invoice
-  useEffect(() => {
-    if (!usdtInvoice) {
-      setRemainingSeconds(0);
-      return;
+    if (user?.name && !senderName) {
+      setSenderName(user.name);
     }
-    const tick = () => {
-      const diff = Math.max(0, Math.floor((Date.parse(usdtInvoice.expiresAt) - Date.now()) / 1000));
-      setRemainingSeconds(diff);
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [usdtInvoice]);
+  }, [user?.name, senderName]);
 
-  const formatCountdown = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const activeMethod = useMemo(
+    () => activeMethods.find((m) => m.id === selectedMethodId) || null,
+    [activeMethods, selectedMethodId]
+  );
+
+  const liveRate = fxSnapshot?.rawApiRate || usdRate || 49;
+  const computed = computeDynamicEgpPrices(liveRate);
+  const pricesEgp = fxSnapshot?.pricesEgp || computed.pricesEgp;
+  const effectiveRate = fxSnapshot?.effectiveRate || computed.effectiveRate;
+
+  const selectedPlanEgp = Math.round(pricesEgp[selectedPlan]);
+  const selectedPlanUsd = FIXED_USD_PLAN_PRICES[selectedPlan];
+  const isEgyptianView = selectedCurrency === 'EGP';
+  const displayAmount = isEgyptianView ? selectedPlanEgp : selectedPlanUsd;
+  const displayCurrency: CurrencyCode = isEgyptianView ? 'EGP' : 'USD';
+
+  const handleCopy = (id: string, value: string) => {
+    if (!value) return;
+    navigator.clipboard?.writeText(value);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handlePayWithDaftarCash = async () => {
+  const cleanWhatsapp = whatsappNumber.replace(/[^\d]/g, '') || '201286616845';
+  const buildWhatsappUrl = () => {
+    const lines = [
+      'مرحباً، أريد تفعيل اشتراكي في SouqSpy (دفع يدوي)',
+      `الباقة: ${selectedPlan}`,
+      activeMethod ? `طريقة الدفع: ${activeMethod.name}` : '',
+      activeMethod?.wallet_number ? `الرقم/الحساب المحوّل إليه: ${activeMethod.wallet_number}` : '',
+      `المبلغ: ${displayAmount} ${displayCurrency}`,
+      senderName.trim() ? `اسم المرسل: ${senderName.trim()}` : '',
+      user?.gmail ? `الإيميل: ${user.gmail}` : '',
+      user?.user_id ? `User ID: ${user.user_id}` : '',
+      txReference.trim() ? `رقم العملية: ${txReference.trim()}` : '',
+    ].filter(Boolean);
+    return `https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  const handleSubmitManualPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
     setPaymentError(null);
     setPaymentSuccess(null);
 
     if (!user) {
-      setPaymentError(isRtl ? 'يرجى تسجيل الدخول بحساب Google أولاً' : 'Please sign in with Google first');
+      setPaymentError(
+        isRtl ? 'يرجى تسجيل الدخول بحساب Google أولاً' : 'Please sign in with Google first'
+      );
       return;
     }
 
-    setDaftarCashLoading(true);
+    if (!activeMethod) {
+      setPaymentError(
+        isRtl
+          ? 'لا توجد وسيلة دفع مضافة حالياً. تواصل معنا عبر واتساب.'
+          : 'No active payment method available. Please contact us on WhatsApp.'
+      );
+      return;
+    }
+
+    if (!txReference.trim() && !screenshotFile) {
+      setPaymentError(
+        isRtl
+          ? 'أدخل رقم العملية أو ارفع صورة إيصال التحويل كاملة وواضحة.'
+          : 'Please enter the transaction reference or upload the full receipt screenshot.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        setPaymentError(isRtl ? 'يرجى إعادة تسجيل الدخول' : 'Please sign in again');
-        return;
-      }
-      const res = await fetch('/api/payments/daftarcash/create', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          planId: selectedPlan,
-          customerName: customerName.trim() || user.name,
-          customerEmail: customerEmail.trim() || user.gmail,
-          customerPhone: customerPhone.trim(),
-          txReference: txReference.trim(),
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        orderId?: string;
-        redirectUrl?: string;
-        wePayNumber?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setCheckoutStatus('failed');
-        setPaymentError(data.error || 'تعذر بدء عملية الدفع عبر DaftarCash، حاول تاني');
-        return;
+      let screenshotUrl = '';
+      let publicId = '';
+
+      if (screenshotFile) {
+        try {
+          const compressed = await compressReceiptImageBeforeUpload(screenshotFile);
+          const uploaded = await uploadPaymentReceiptToCloudinary({
+            file: compressed,
+            userId: user.user_id || user.uid,
+          });
+          if (uploaded?.cloudinary_url) {
+            screenshotUrl = uploaded.cloudinary_url;
+            publicId = uploaded.public_id || '';
+          }
+        } catch {
+          // Keep manual request flow alive even if image storage isn't configured
+        }
       }
 
-      if (data.orderId) setActiveOrderId(data.orderId);
-      if (data.wePayNumber) setWePayNumber(data.wePayNumber);
-      setCheckoutStatus('pending');
+      await addDoc(collection(db, 'payments_manual'), {
+        uid: user.uid,
+        user_id: user.user_id || '',
+        user_name: senderName.trim() || user.name || '',
+        gmail: user.gmail,
+        plan: selectedPlan,
+        amount: displayAmount,
+        currency: displayCurrency,
+        method: activeMethod.name,
+        method_id: activeMethod.id,
+        wallet_snapshot: activeMethod.wallet_number,
+        network_snapshot: activeMethod.network || '',
+        screenshot_url: screenshotUrl,
+        cloudinary_url: screenshotUrl,
+        public_id: publicId,
+        transfer_time: txReference.trim(),
+        status: 'pending',
+        created_at: serverTimestamp(),
+      });
+
       setPaymentSuccess(
         isRtl
-          ? `تم إنشاء الطلب (${data.orderId}) بمبلغ ${selectedPlanEgp} جنيه مصري. جاري توجيهك إلى دفتر كاش لإتمام التأكيد التلقائي.`
-          : `Order ${data.orderId} created for ${selectedPlanEgp} EGP. Redirecting to DaftarCash.`
+          ? 'تم إرسال طلب الدفع اليدوي بنجاح! سيتم مراجعته بدقة وتفعيل اشتراكك بعد التأكد 100% من صحة التحويل.'
+          : 'Manual payment request submitted! We will review and activate your plan after verification.'
       );
-
-      if (data.redirectUrl) {
-        window.location.href = data.redirectUrl;
-      }
-    } catch {
-      setCheckoutStatus('failed');
-      setPaymentError('تعذر الاتصال بخادم الدفع، حاول تاني');
+      setTxReference('');
+      setScreenshotFile(null);
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error && err.message
+          ? err.message
+          : isRtl
+            ? 'تعذر إرسال طلب الدفع، حاول مرة أخرى أو تواصل معنا عبر واتساب.'
+            : 'Could not submit payment request. Please try again or contact us on WhatsApp.'
+      );
     } finally {
-      setDaftarCashLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handlePayWithUsdt = async () => {
-    setPaymentError(null);
-    setPaymentSuccess(null);
-    setUsdtInvoice(null);
-
-    if (!user) {
-      setPaymentError(isRtl ? 'يرجى تسجيل الدخول بحساب Google أولاً' : 'Please sign in with Google first');
-      return;
-    }
-
-    setUsdtLoading(true);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        setPaymentError(isRtl ? 'يرجى إعادة تسجيل الدخول' : 'Please sign in again');
-        return;
-      }
-      const res = await fetch('/api/payments/nowpayments/create', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          planId: selectedPlan,
-          customerName: customerName.trim() || user.name,
-          customerEmail: customerEmail.trim() || user.gmail,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        orderId?: string;
-        amountUsd?: number;
-        payAmount?: number;
-        payAddress?: string;
-        qrCodeUrl?: string;
-        expiresAt?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.payAddress) {
-        setCheckoutStatus('failed');
-        setPaymentError(data.error || 'تعذر إنشاء عنوان الدفع، حاول تاني');
-        return;
-      }
-      setActiveOrderId(data.orderId || null);
-      setCheckoutStatus('pending');
-      setUsdtInvoice({
-        orderId: data.orderId || '',
-        amountUsd: data.amountUsd || selectedPlanUsd,
-        payAmount: data.payAmount || selectedPlanUsd,
-        payAddress: data.payAddress,
-        qrCodeUrl: data.qrCodeUrl || '',
-        expiresAt: data.expiresAt || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      });
-    } catch {
-      setCheckoutStatus('failed');
-      setPaymentError('تعذر إنشاء عنوان الدفع، حاول تاني');
-    } finally {
-      setUsdtLoading(false);
-    }
-  };
-
-  const handlePayWithPaddleVisa = () => {
-    setPaymentError(null);
-    setPaymentSuccess(
-      isRtl
-        ? `الدفع الدولي ببطاقة Visa عبر Paddle لباقة ${selectedPlan} ($${selectedPlanUsd} USD) — سيتم فتح نافذة Paddle بمجرد ربط حساب التاجر الدولي.`
-        : `International Visa checkout via Paddle for ${selectedPlan} ($${selectedPlanUsd} USD).`
-    );
-  };
-
-  const usdtExpired = Boolean(usdtInvoice) && remainingSeconds <= 0;
+  const pendingCount = payments.filter((p) => p.status === 'pending').length;
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
@@ -421,20 +343,31 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
                 ? 'تم إيقاف حسابك مؤقتاً، تواصل مع الدعم'
                 : 'Your account is currently suspended'
               : isExpired
-                ? 'اشتراكك انتهى، جدد'
+                ? isRtl ? 'اشتراكك انتهى، جدد باقتك' : 'Your subscription expired — renew'
                 : isRtl
-                  ? 'اشترك وفعل باقتك تلقائياً عبر دفتر كاش (DaftarCash)'
-                  : 'Subscribe & Auto-Activate with DaftarCash'}
+                  ? 'اشترك عبر الدفع اليدوي المباشر'
+                  : 'Subscribe via Direct Manual Payment'}
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl mx-auto">
             {isExpired && user?.expires_at
               ? isRtl
-                ? `انتهت صلاحية اشتراكك السابق بتاريخ ${formatDisplayDate(user.expires_at, 'ar')}. اختر باقتك لتفعيل 30 يوماً جديدة فوراً.`
-                : `Your previous plan expired on ${formatDisplayDate(user.expires_at, 'en')}. Renew for 30 days.`
+                ? `انتهت صلاحية اشتراكك السابق بتاريخ ${formatDisplayDate(user.expires_at, 'ar')}. اختر وسيلة الدفع المتاحة بالأسفل وأرسل الإيصال للتفعيل.`
+                : `Your previous plan expired on ${formatDisplayDate(user.expires_at, 'en')}. Choose an available method below.`
               : isRtl
-                ? 'ادفع بسهولة من مصر عبر WE Pay / فودافون كاش / أورنج كاش / اتصالات كاش / إنستاباي عن طريق منصة دفتر كاش (DaftarCash)، أو بعملة USDT TRC20، أو دولياً عبر Visa (Paddle).'
-                : 'Pay from Egypt via WE Pay, Vodafone Cash, Orange Cash, Etisalat Cash, or InstaPay through DaftarCash, or use USDT TRC20 or international Visa (Paddle).'}
+                ? 'اختر باقتك وحوّل المبلغ يدوياً باستخدام أي من وسائل الدفع المتاحة أدناه، ثم أرفق صورة الإيصال كاملة وغير مقصوصة أو تواصل معنا عبر واتساب.'
+                : 'Choose your plan and transfer manually using any available method below, then upload the full uncropped receipt.'}
           </p>
+
+          {pendingCount > 0 && (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+              <AlertTriangle className="w-4 h-4" />
+              <span>
+                {isRtl
+                  ? `لديك ${pendingCount} طلب دفع يدوي قيد المراجعة`
+                  : `You have ${pendingCount} manual payment request(s) pending review`}
+              </span>
+            </div>
+          )}
 
           {user && (favorites.length > 0 || collections.length > 0 || followedCompetitors.length > 0 || alerts.length > 0 || subscriptions.length > 0) && (
             <div className="max-w-3xl mx-auto bg-slate-50 border border-slate-200 rounded-xl p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
@@ -479,11 +412,6 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
                 {isRtl ? 'خارج مصر (USD)' : 'International (USD)'}
               </button>
             </div>
-            {isEgyptianView && (
-              <span className="text-xs font-semibold text-emerald-700">
-                السعر يتحدث يوميا حسب سعر الدولار
-              </span>
-            )}
           </div>
         </section>
 
@@ -516,7 +444,7 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
                       ${usdVal} · {egpVal.toLocaleString('en-US')} EGP
                     </div>
                     <div className="text-xs text-slate-500 mt-1 font-mono" dir="ltr">
-                      1 USD = {effectiveRate} EGP (Whole EGP · no piasters)
+                      1 USD = {effectiveRate} EGP
                     </div>
                   </div>
                   <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
@@ -545,247 +473,216 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
           })}
         </section>
 
-        {/* Checkout Status Banner */}
-        {checkoutStatus !== 'idle' && (
-          <div
-            className={`p-4 rounded-xl border text-sm font-bold flex flex-wrap items-center justify-between gap-2 ${
-              checkoutStatus === 'confirmed'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : checkoutStatus === 'failed'
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : 'bg-amber-50 border-amber-200 text-amber-900'
-            }`}
-          >
-            <span>
-              {checkoutStatus === 'confirmed'
-                ? 'Payment Confirmed — تم تأكيد الدفع وتفعيل باقتك'
-                : checkoutStatus === 'failed'
-                  ? 'Payment Failed — فشل تأكيد الدفع، حاول مرة أخرى'
-                  : 'Pending — في انتظار تأكيد التحويل عبر DaftarCash / الشبكة'}
-            </span>
-            {activeOrderId && <span className="font-mono text-xs">{activeOrderId}</span>}
-          </div>
-        )}
+        {/* Dynamic Admin-Managed Payment Methods ONLY */}
+        {activeMethods.length > 0 ? (
+          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {activeMethods.map((method) => {
+              const active = selectedMethodId === method.id;
+              return (
+                <div
+                  key={method.id}
+                  onClick={() => setSelectedMethodId(method.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') setSelectedMethodId(method.id);
+                  }}
+                  className={`bg-white rounded-2xl p-6 space-y-4 cursor-pointer transition flex flex-col justify-between border-2 ${
+                    active ? 'border-emerald-600 ring-2 ring-emerald-500/15' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Wallet className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <h2 className="text-base font-extrabold text-slate-900">
+                          {method.name}
+                        </h2>
+                      </div>
+                      {method.network && (
+                        <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                          {method.network}
+                        </span>
+                      )}
+                    </div>
 
-        {/* 3 Payment Options */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Option 1: DaftarCash (WE Pay / Vodafone Cash / Orange Cash / Etisalat Cash / InstaPay) */}
-          <div className="bg-white border-2 border-emerald-600 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Smartphone className="w-5 h-5 text-emerald-600" />
-                  <h2 className="text-base font-extrabold text-slate-900">
-                    {isRtl ? 'محافظ مصر وإنستاباي (DaftarCash)' : 'Egyptian Wallets & InstaPay (DaftarCash)'}
-                  </h2>
-                </div>
-                <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
-                  {selectedPlanEgp.toLocaleString('en-US')} EGP
-                </span>
-              </div>
+                    {method.wallet_number && (
+                      <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5">
+                        <span dir="ltr" className="text-xs font-mono font-bold text-slate-900 break-all flex-1">
+                          {method.wallet_number}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopy(method.id, method.wallet_number);
+                          }}
+                          className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded shrink-0"
+                          aria-label={isRtl ? 'نسخ' : 'Copy'}
+                        >
+                          {copiedId === method.id ? (
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    )}
 
-              <p className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3 leading-relaxed">
-                حوّل المبلغ بالضبط ثم أدخل الرقم المرجعي للعملية.
-                <br />
-                <span dir="ltr" className="font-medium text-slate-600 block mt-1">
-                  Transfer the exact amount, then enter transaction reference.
-                </span>
-              </p>
+                    {method.instructions && (
+                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                        {method.instructions}
+                      </p>
+                    )}
+                  </div>
 
-              <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs">
-                <div>
-                  <div className="font-bold text-emerald-800">WE Pay Number</div>
-                  <div dir="ltr" className="font-mono font-black text-slate-900">
-                    {wePayNumber}
+                  <div
+                    className={`text-center py-2 rounded-lg text-xs font-bold ${
+                      active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {active
+                      ? isRtl ? 'الوسيلة المختارة' : 'Selected Method'
+                      : isRtl ? 'اختيار هذه الوسيلة' : 'Select Method'}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(wePayNumber);
-                    setCopiedWePay(true);
-                    setTimeout(() => setCopiedWePay(false), 1800);
-                  }}
-                  className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded"
-                >
-                  {copiedWePay ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
+              );
+            })}
+          </section>
+        ) : (
+          <section className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-3">
+            <AlertTriangle className="w-6 h-6 text-amber-700 mx-auto" />
+            <h3 className="text-base font-extrabold text-amber-950">
+              {isRtl
+                ? 'لا توجد وسائل دفع مضافة حالياً'
+                : 'No payment methods are currently listed'}
+            </h3>
+            <p className="text-xs text-amber-900">
+              {isRtl
+                ? 'سيقوم الأدمن بإضافة وسائل الدفع من لوحة الإدارة. يمكنك التواصل معنا مباشرة عبر واتساب لإتمام الاشتراك.'
+                : 'Contact us directly on WhatsApp to complete your manual subscription.'}
+            </p>
+            <a
+              href={buildWhatsappUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{isRtl ? 'تواصل عبر واتساب' : 'Contact on WhatsApp'}</span>
+            </a>
+          </section>
+        )}
 
-              <div className="space-y-2.5">
+        {/* Manual Confirmation Form */}
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900">
+                {isRtl ? 'تأكيد التحويل اليدوي' : 'Confirm Manual Transfer'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {isRtl
+                  ? `الباقة: ${selectedPlan}${activeMethod ? ` — الوسيلة: ${activeMethod.name}` : ''} — المبلغ: ${displayAmount} ${displayCurrency}`
+                  : `Plan: ${selectedPlan}${activeMethod ? ` — Method: ${activeMethod.name}` : ''} — Amount: ${displayAmount} ${displayCurrency}`}
+              </p>
+            </div>
+            <a
+              href={buildWhatsappUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{isRtl ? 'إرسال الإيصال عبر واتساب' : 'Send via WhatsApp'}</span>
+            </a>
+          </div>
+
+          <form onSubmit={handleSubmitManualPayment} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {isRtl ? 'اسم المرسل كما في التحويل' : 'Sender Name on Receipt'}
+                </label>
                 <input
                   type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={isRtl ? 'الاسم الكامل / Username' : 'Full Name / Username'}
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
+                  placeholder={isRtl ? 'مثال: أحمد محمد علي' : 'Full sender name'}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
-                <input
-                  type="email"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
-                />
-                <input
-                  type="tel"
-                  dir="ltr"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder={isRtl ? 'رقم المحفظة المحوّل منها (اختياري)' : 'Sender wallet phone (optional)'}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
-                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {isRtl ? 'رقم العملية / TXID' : 'Transaction Reference / TXID'}
+                </label>
                 <input
                   type="text"
                   dir="ltr"
                   value={txReference}
                   onChange={(e) => setTxReference(e.target.value)}
-                  placeholder={isRtl ? 'الرقم المرجعي للعملية (اختياري)' : 'Transaction reference (optional)'}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
+                  placeholder="Reference / TXID"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {isRtl ? 'صورة إيصال التحويل كاملة وواضحة' : 'Full Clear Receipt Screenshot'}
+                </label>
+                <label className="flex items-center gap-2 px-3.5 py-2.5 text-sm border border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50">
+                  <Upload className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span className="truncate text-slate-600 text-xs">
+                    {screenshotFile
+                      ? screenshotFile.name
+                      : isRtl ? 'اضغط لاختيار صورة الإيصال' : 'Click to attach screenshot'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+              </div>
             </div>
 
+            <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-semibold">
+              {isRtl
+                ? '⚠️ لن يُقبل أي اسكرين مقصوص أو غير واضح أو معدّل — ارفع اسكرين كامل يظهر فيه اسم المرسل، المبلغ، رقم العملية، والتاريخ والوقت.'
+                : '⚠️ Cropped, blurry, or edited screenshots are automatically rejected. Upload the full receipt showing sender name, amount, reference, date, and time.'}
+            </p>
+
             <button
-              type="button"
-              disabled={daftarCashLoading || isSuspended}
-              onClick={handlePayWithDaftarCash}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-60"
+              type="submit"
+              disabled={submitting || isSuspended || !activeMethod}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition disabled:opacity-60"
             >
-              {daftarCashLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />}
-              <span>Pay with Wallet - WE Pay / Vodafone Cash / InstaPay</span>
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              <span>{isRtl ? 'إرسال طلب التفعيل اليدوي' : 'Submit Manual Payment Request'}</span>
             </button>
-          </div>
+          </form>
 
-          {/* Option 2: USDT TRC20 */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <QrCode className="w-5 h-5 text-slate-800" />
-                  <h2 className="text-base font-extrabold text-slate-900">USDT TRC20</h2>
-                </div>
-                <span className="text-xs font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded">
-                  ${selectedPlanUsd} USD
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold leading-relaxed">
-                ابعت على شبكة TRC20 بس، لو بعت على شبكة تانية الفلوس هتضيع
-              </div>
-
-              {usdtInvoice && !usdtExpired ? (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span className="inline-flex items-center gap-1 text-emerald-700">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span dir="ltr" className="font-mono">{formatCountdown(remainingSeconds)}</span>
-                    </span>
-                    <span dir="ltr" className="font-mono">{usdtInvoice.payAmount} USDT</span>
-                  </div>
-                  {usdtInvoice.qrCodeUrl && (
-                    <div className="flex justify-center p-2 bg-white border border-slate-200 rounded-xl">
-                      <img src={usdtInvoice.qrCodeUrl} alt="USDT TRC20 QR Code" className="w-36 h-36 object-contain" />
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                    <span dir="ltr" className="text-[11px] font-mono font-bold text-slate-900 break-all flex-1">
-                      {usdtInvoice.payAddress}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(usdtInvoice.payAddress);
-                        setCopiedAddr(true);
-                        setTimeout(() => setCopiedAddr(false), 1800);
-                      }}
-                      className="p-1 text-slate-600 hover:text-emerald-700 shrink-0"
-                    >
-                      {copiedAddr ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              ) : usdtExpired ? (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-center space-y-2">
-                  <p className="text-xs font-bold text-red-700">انتهت مهلة الدفع، اطلب عنوان جديد</p>
-                  <button
-                    type="button"
-                    onClick={handlePayWithUsdt}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    <span>{isRtl ? 'طلب عنوان جديد' : 'New Address'}</span>
-                  </button>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {isRtl
-                    ? 'Transfer the exact amount, then enter transaction reference. يمكنك الدفع بالعملة الرقمية USDT عبر شبكة TRC20 مع QR وعد تنازلي 15 دقيقة.'
-                    : 'Pay securely with USDT on TRC20 network using a unique address and QR code.'}
-                </p>
-              )}
+          {(paymentError || paymentSuccess) && (
+            <div
+              role={paymentError ? 'alert' : 'status'}
+              className={`p-4 rounded-xl border text-sm font-bold text-center ${
+                paymentError
+                  ? 'bg-red-50 border-red-200 text-red-700'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              {paymentError || paymentSuccess}
             </div>
-
-            <button
-              type="button"
-              disabled={usdtLoading || isSuspended}
-              onClick={handlePayWithUsdt}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition disabled:opacity-60"
-            >
-              {usdtLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
-              <span>Pay with USDT TRC20</span>
-            </button>
-          </div>
-
-          {/* Option 3: Paddle Visa International */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="w-5 h-5 text-indigo-600" />
-                  <h2 className="text-base font-extrabold text-slate-900">Visa / Mastercard (Paddle)</h2>
-                </div>
-                <span className="text-xs font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded">
-                  ${selectedPlanUsd} USD
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {isRtl
-                  ? 'مخصص للمشتركين من خارج مصر عبر بطاقات Visa وMastercard الدولية من خلال منصة Paddle.'
-                  : 'For international subscribers paying by Visa or Mastercard via Paddle.'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              disabled={isSuspended}
-              onClick={handlePayWithPaddleVisa}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition disabled:opacity-60"
-            >
-              <CreditCard className="w-4 h-4" />
-              <span>Pay with Visa - International</span>
-            </button>
-          </div>
+          )}
         </section>
-
-        {(paymentError || paymentSuccess) && (
-          <div
-            role={paymentError ? 'alert' : 'status'}
-            className={`p-4 rounded-xl border text-sm font-bold text-center ${
-              paymentError
-                ? 'bg-red-50 border-red-200 text-red-700'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            }`}
-          >
-            {paymentError || paymentSuccess}
-          </div>
-        )}
 
         {/* Legal links footer */}
         <footer className="pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <div className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{isRtl ? 'مدفوعات مؤمنة ومشفرة — SouqSpy' : 'Secured Payments — SouqSpy'}</span>
+            <span>{isRtl ? 'دفع يدوي مباشر — SouqSpy' : 'Direct Manual Payment — SouqSpy'}</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <button type="button" onClick={() => onNavigateLegal?.('privacy')} className="hover:text-slate-900 font-semibold">

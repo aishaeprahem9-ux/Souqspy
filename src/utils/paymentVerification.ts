@@ -17,8 +17,12 @@ export const RECEIPT_REJECTED_MSG =
 export const DUPLICATE_RECEIPT_MSG =
   'هذا الاسكرين مستخدم من قبل، ممنوع استخدام نفس اسكرين الدفع مرتين';
 
+export const RECEIPT_FRAUD_SUSPECTED_MSG =
+  'الاسكرين مرفوضة لعدم التأكد 100% من صحتها — ابعت اسكرين أوضح غير مقصوصة أو فيديو للتأكد من التحويل';
+
 export interface ReceiptAIExtraction {
   is_clear_receipt: boolean;
+  sender_name?: string | null;
   extracted_amount: number | null;
   extracted_currency: string | null;
   extracted_datetime_iso: string | null;
@@ -27,6 +31,11 @@ export interface ReceiptAIExtraction {
   extracted_destination: string | null;
   extracted_network: string | null;
   transaction_reference: string | null;
+  is_cropped?: boolean;
+  is_pixelated_or_blurry?: boolean;
+  has_editing_signs?: boolean;
+  suspicion_percent?: number;
+  authenticity_confidence?: number;
   analysis_summary_ar: string;
 }
 
@@ -287,13 +296,37 @@ export function evaluateReceiptVerification(params: {
     walletMatches &&
     networkMatches;
 
-  const approved = clearReceipt && amountMatches && timeIsRecent && methodMatches;
+  const isCropped = Boolean(extraction.is_cropped);
+  const isPixelated = Boolean(extraction.is_pixelated_or_blurry);
+  const hasEditingSigns = Boolean(extraction.has_editing_signs);
+  const suspicionTooHigh =
+    typeof extraction.suspicion_percent === 'number' &&
+    Number.isFinite(extraction.suspicion_percent) &&
+    extraction.suspicion_percent >= 1;
+  const confidenceNotPerfect =
+    typeof extraction.authenticity_confidence === 'number' &&
+    Number.isFinite(extraction.authenticity_confidence) &&
+    extraction.authenticity_confidence < 100;
+  const forensicPassed =
+    !isCropped && !isPixelated && !hasEditingSigns && !suspicionTooHigh && !confidenceNotPerfect;
+
+  const approved = clearReceipt && amountMatches && timeIsRecent && methodMatches && forensicPassed;
 
   let reason = downgradedFromSelected && selectedPlan && grantedPlan
     ? `downgraded_${selectedPlan}_to_${grantedPlan}`
     : 'approved';
   if (!clearReceipt) {
     reason = 'receipt_unclear';
+  } else if (hasEditingSigns) {
+    reason = 'editing_signs_detected';
+  } else if (isCropped) {
+    reason = 'receipt_cropped';
+  } else if (isPixelated) {
+    reason = 'receipt_pixelated_or_blurry';
+  } else if (suspicionTooHigh) {
+    reason = `suspicion_threshold_exceeded:${extraction.suspicion_percent}%`;
+  } else if (confidenceNotPerfect) {
+    reason = `confidence_below_100:${extraction.authenticity_confidence}%`;
   } else if (!amountMatches) {
     reason = `amount_mismatch:${extraction.extracted_amount ?? 'null'}(${extraction.extracted_currency ?? '?'})!=${egpTarget ?? expectedAmount}EGP${usdTarget ? `/${usdTarget}USD` : ''}`;
   } else if (!timeIsRecent) {
@@ -313,9 +346,11 @@ export function evaluateReceiptVerification(params: {
         : 'تم التحقق من تحويل باقة PRO وتفعيل مميزات الباقة الاحترافية فقط'
       : RECEIPT_APPROVED_MSG;
 
+  const rejectedMessage = !forensicPassed ? RECEIPT_FRAUD_SUSPECTED_MSG : RECEIPT_REJECTED_MSG;
+
   return {
     approved,
-    userMessage: approved ? approvedMessage : RECEIPT_REJECTED_MSG,
+    userMessage: approved ? approvedMessage : rejectedMessage,
     reason,
     ...(approved && grantedPlan ? { grantedPlan, downgradedFromSelected } : {}),
     matchedAmount,

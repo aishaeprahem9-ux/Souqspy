@@ -49,7 +49,7 @@ test('TREND_COUNTRY_OPTIONS includes exact 20 countries including Turkey plus Al
   assert.deepEqual(codes, expected);
   assert.equal(TREND_COUNTRY_OPTIONS.find((c) => c.code === 'ALL')?.nameAr, 'كل الدول العربية');
   assert.equal(TREND_COUNTRY_OPTIONS.find((c) => c.code === 'TR')?.nameAr, 'تركيا');
-  assert.equal(TREND_PREDICTOR_CREDIT_COST, 2);
+  assert.equal(TREND_PREDICTOR_CREDIT_COST, 10);
 });
 
 test('extractProductNameFromAd extracts clean product titles from real ad_text without fake lists', () => {

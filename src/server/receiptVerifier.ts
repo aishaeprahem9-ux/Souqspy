@@ -177,12 +177,15 @@ export async function analyzeReceiptWithGemini(params: {
       : '- لم يحدد رقم محفظة للمقارنة؛ قارن اسم وسيلة الدفع فقط.',
     selectedNetwork ? `- شبكة التحويل المتوقعة: ${selectedNetwork}` : '',
     '',
-    'افحص الصورة بدقة واستخرج:',
-    '1. هل الصورة إيصال تحويل واضح وحقيقي أم لا؟',
-    '2. المبلغ الرقمي المحول بالضبط والعملة (مثلاً EGP أو USD/USDT).',
-    '3. تاريخ ووقت التحويل بصيغة ISO-8601 إن وجد، وهل التحويل حديث (خلال آخر 48 ساعة من الوقت الحالي)؟',
-    '4. اسم وسيلة الدفع الظاهرة، والرقم أو عنوان المحفظة المحوّل إليها، والشبكة إن كانت USDT، ورقم مرجع العملية إن وجد.',
-    'لا تخترع أي أرقام غير موجودة في الصورة.',
+    'افحص الصورة بتدقيق جنائي صارم جداً (سياسة رفض فوري عند أدنى شك 1%):',
+    '1. هل الصورة إيصال تحويل كامل وأصلي 100% أم يبدو مفبركاً أو معدّلاً بالفوتوشوب؟',
+    '2. استخرج: اسم المرسل (sender_name)، المبلغ الرقمي بالضبط والعملة (EGP أو USD/USDT)، رقم العملية/المرجع (transaction_reference)، وتاريخ ووقت التحويل بصيغة ISO-8601.',
+    '3. افحص إذا كانت الصورة مقصوصة (is_cropped: أي حافة أو شريط علوي أو تفاصيل أسفل العملية مفقودة).',
+    '4. افحص إذا كانت الصورة مبكسلة أو ضبابية أو منخفضة الدقة (is_pixelated_or_blurry).',
+    '5. افحص أي علامات تعديل أو تلاعب (has_editing_signs: اختلاف خطوط الأرقام، ظلال غير طبيعية، آثار مسح/لصق، محاذاة غير متناسقة، ألوان غير طبيعية حول المبلغ أو التاريخ).',
+    '6. قدّر نسبة الشك (suspicion_percent من 0 إلى 100، واجعلها 0 فقط إذا كانت الصورة سليمة 100%) ودرجة الثقة في الأصالة (authenticity_confidence من 0 إلى 100، واجعلها 100 فقط إذا كنت متأكداً 100%).',
+    '7. تحقق أن التحويل حديث (خلال آخر 48 ساعة من الوقت الحالي).',
+    '8. لا تخترع أي أرقام أو أسماء غير موجودة في الصورة.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -191,6 +194,7 @@ export async function analyzeReceiptWithGemini(params: {
     type: Type.OBJECT,
     properties: {
       is_clear_receipt: { type: Type.BOOLEAN },
+      sender_name: { type: Type.STRING, nullable: true },
       extracted_amount: { type: Type.NUMBER, nullable: true },
       extracted_currency: { type: Type.STRING, nullable: true },
       extracted_datetime_iso: { type: Type.STRING, nullable: true },
@@ -199,18 +203,28 @@ export async function analyzeReceiptWithGemini(params: {
       extracted_destination: { type: Type.STRING, nullable: true },
       extracted_network: { type: Type.STRING, nullable: true },
       transaction_reference: { type: Type.STRING, nullable: true },
+      is_cropped: { type: Type.BOOLEAN },
+      is_pixelated_or_blurry: { type: Type.BOOLEAN },
+      has_editing_signs: { type: Type.BOOLEAN },
+      suspicion_percent: { type: Type.NUMBER },
+      authenticity_confidence: { type: Type.NUMBER },
       analysis_summary_ar: { type: Type.STRING },
     },
     required: [
       'is_clear_receipt',
       'is_recent_transfer',
+      'is_cropped',
+      'is_pixelated_or_blurry',
+      'has_editing_signs',
+      'suspicion_percent',
+      'authenticity_confidence',
       'analysis_summary_ar',
     ],
   };
 
   let rawText = '';
   let lastErr: unknown = null;
-  for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
+  for (const modelName of ['gemini-2.5-flash', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const) {
     try {
       const response = await ai.models.generateContent({
         model: modelName,
@@ -478,6 +492,40 @@ export async function verifyAndProcessReceipt(params: {
   });
 
   if (!evaluation.approved) {
+    const fraudAlertMsg = [
+      '🚨 تحذير: محاولة نصب محتملة في إيصال دفع - SouqSpy',
+      `- المستخدم: ${params.userName} (${params.userId})`,
+      `- الباقة المطلوبة: ${params.plan}`,
+      `- المبلغ المتوقع: ${params.expectedAmount} ${params.currency}`,
+      `- الوسيلة: ${params.selectedMethod.name}`,
+      `- سبب الرفض: ${evaluation.reason}`,
+      typeof extraction.suspicion_percent === 'number'
+        ? `- نسبة الشك: ${extraction.suspicion_percent}%`
+        : '',
+      extraction.sender_name ? `- اسم المرسل المستخرج: ${extraction.sender_name}` : '',
+      extraction.transaction_reference ? `- رقم العملية: ${extraction.transaction_reference}` : '',
+      `- رابط الاسكرين: ${params.cloudinaryUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const alertDispatcher = params.webhookDispatchFn ?? dispatchOwnerWhatsappWebhook;
+    await alertDispatcher({
+      type: 'general_alert',
+      message: fraudAlertMsg,
+      metadata: {
+        fraud_alert: true,
+        user_name: params.userName,
+        user_id: params.userId,
+        plan: params.plan,
+        reason: evaluation.reason,
+        suspicion_percent: extraction.suspicion_percent ?? null,
+        authenticity_confidence: extraction.authenticity_confidence ?? null,
+        cloudinary_url: params.cloudinaryUrl,
+        receipt_hash: cleanHash,
+      },
+    }).catch(() => {});
+
     return {
       approved: false,
       userMessage: evaluation.userMessage,

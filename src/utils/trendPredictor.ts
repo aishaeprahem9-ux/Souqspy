@@ -11,7 +11,7 @@ export interface TrendCountryOption {
 
 export const TREND_ALL_COUNTRIES_CODE = 'ALL';
 export const MIN_TREND_ADS_REQUIRED = 3;
-export const TREND_PREDICTOR_CREDIT_COST = 2;
+export const TREND_PREDICTOR_CREDIT_COST = 10;
 
 export const TREND_COUNTRY_OPTIONS: readonly TrendCountryOption[] = [
   { code: 'ALL', flag: '🌍', nameAr: 'كل الدول العربية', nameEn: 'All Arab Countries' },

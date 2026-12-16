@@ -253,7 +253,7 @@ export async function runAdStudioGeneration(params: RunAdStudioParams): Promise<
       return {
         ok: false,
         status: 500,
-        error: 'المفتاح مش متظبط على Vercel',
+        error: 'المفتاح مش متظبط على Railway',
         noCreditDeductedNotice: 'فشل التوليد، لم يتم خصم أي كريديت',
         creditsDeducted: 0,
         remainingCredits: preCheck.unlimited ? undefined : preCheck.remainingCredits,

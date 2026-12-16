@@ -25,7 +25,6 @@ import {
   XCircle,
   AlertTriangle,
 } from 'lucide-react';
-import { AutomatedPaymentsAdminPanel } from './admin/AutomatedPaymentsAdminPanel';
 import {
   Timestamp,
   addDoc,
@@ -1223,9 +1222,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
         </div>
       </header>
-      <div className="max-w-7xl mx-auto px-6 pt-6">
-        <AutomatedPaymentsAdminPanel />
-      </div>
 
       <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
         {/* Tabs */}
