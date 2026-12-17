@@ -30,6 +30,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'Más populares (22 países árabes)',
     pt: 'Mais populares (22 países árabes)',
     tr: 'En Popüler (22 Arap Ülkesi)',
+    de: 'Am beliebtesten (22 arabische Länder)',
+    it: 'Più popolari (22 paesi arabi)',
+    nl: 'Meest populair (22 Arabische landen)',
+    pl: 'Najpopularniejsze (22 kraje arabskie)',
+    ru: 'Популярные (22 арабские страны)',
+    hi: 'सबसे लोकप्रिय (22 अरब देश)',
+    bn: 'সবচেয়ে জনপ্রিয় (২২টি আরব দেশ)',
+    id: 'Paling Populer (22 Negara Arab)',
+    vi: 'Phổ biến nhất (22 quốc gia Ả Rập)',
+    th: 'ยอดนิยม (22 ประเทศอาหรับ)',
+    ja: '人気（アラブ22か国）',
+    ko: '가장 인기 (아랍 22개국)',
+    zh: '最受欢迎（22个阿拉伯国家）',
+    ur: 'سب سے زیادہ مقبول (22 عرب ممالک)',
+    fa: 'محبوب‌ترین (۲۲ کشور عربی)',
+    sw: 'Maarufu Zaidi (Nchi 22 za Kiarabu)',
   },
   middle_east: {
     ar: 'الشرق الأوسط',
@@ -38,6 +54,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'Medio Oriente',
     pt: 'Oriente Médio',
     tr: 'Orta Doğu',
+    de: 'Naher Osten',
+    it: 'Medio Oriente',
+    nl: 'Midden-Oosten',
+    pl: 'Bliski Wschód',
+    ru: 'Ближний Восток',
+    hi: 'मध्य पूर्व',
+    bn: 'মধ্যপ্রাচ্য',
+    id: 'Timur Tengah',
+    vi: 'Trung Đông',
+    th: 'ตะวันออกกลาง',
+    ja: '中東',
+    ko: '중동',
+    zh: '中东',
+    ur: 'مشرقِ وسطیٰ',
+    fa: 'خاورمیانه',
+    sw: 'Mashariki ya Kati',
   },
   africa: {
     ar: 'أفريقيا',
@@ -46,6 +78,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'África',
     pt: 'África',
     tr: 'Afrika',
+    de: 'Afrika',
+    it: 'Africa',
+    nl: 'Afrika',
+    pl: 'Afryka',
+    ru: 'Африка',
+    hi: 'अफ़्रीका',
+    bn: 'আফ্রিকা',
+    id: 'Afrika',
+    vi: 'Châu Phi',
+    th: 'แอฟริกา',
+    ja: 'アフリカ',
+    ko: '아프리카',
+    zh: '非洲',
+    ur: 'افریقہ',
+    fa: 'آفریقا',
+    sw: 'Afrika',
   },
   europe: {
     ar: 'أوروبا',
@@ -54,6 +102,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'Europa',
     pt: 'Europa',
     tr: 'Avrupa',
+    de: 'Europa',
+    it: 'Europa',
+    nl: 'Europa',
+    pl: 'Europa',
+    ru: 'Европа',
+    hi: 'यूरोप',
+    bn: 'ইউরোপ',
+    id: 'Eropa',
+    vi: 'Châu Âu',
+    th: 'ยุโรป',
+    ja: 'ヨーロッパ',
+    ko: '유럽',
+    zh: '欧洲',
+    ur: 'یورپ',
+    fa: 'اروپا',
+    sw: 'Ulaya',
   },
   asia: {
     ar: 'آسيا',
@@ -62,6 +126,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'Asia',
     pt: 'Ásia',
     tr: 'Asya',
+    de: 'Asien',
+    it: 'Asia',
+    nl: 'Azië',
+    pl: 'Azja',
+    ru: 'Азия',
+    hi: 'एशिया',
+    bn: 'এশিয়া',
+    id: 'Asia',
+    vi: 'Châu Á',
+    th: 'เอเชีย',
+    ja: 'アジア',
+    ko: '아시아',
+    zh: '亚洲',
+    ur: 'ایشیا',
+    fa: 'آسیا',
+    sw: 'Asia',
   },
   north_america: {
     ar: 'أمريكا الشمالية',
@@ -70,6 +150,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'América del Norte',
     pt: 'América do Norte',
     tr: 'Kuzey Amerika',
+    de: 'Nordamerika',
+    it: 'Nord America',
+    nl: 'Noord-Amerika',
+    pl: 'Ameryka Północna',
+    ru: 'Северная Америка',
+    hi: 'उत्तरी अमेरिका',
+    bn: 'উত্তর আমেরিকা',
+    id: 'Amerika Utara',
+    vi: 'Bắc Mỹ',
+    th: 'อเมริกาเหนือ',
+    ja: '北アメリカ',
+    ko: '북아메리카',
+    zh: '北美洲',
+    ur: 'شمالی امریکہ',
+    fa: 'آمریکای شمالی',
+    sw: 'Amerika Kaskazini',
   },
   south_america: {
     ar: 'أمريكا الجنوبية',
@@ -78,6 +174,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'América del Sur',
     pt: 'América do Sul',
     tr: 'Güney Amerika',
+    de: 'Südamerika',
+    it: 'Sud America',
+    nl: 'Zuid-Amerika',
+    pl: 'Ameryka Południowa',
+    ru: 'Южная Америка',
+    hi: 'दक्षिणी अमेरिका',
+    bn: 'দক্ষিণ আমেরিকা',
+    id: 'Amerika Selatan',
+    vi: 'Nam Mỹ',
+    th: 'อเมริกาใต้',
+    ja: '南アメリカ',
+    ko: '남아메리카',
+    zh: '南美洲',
+    ur: 'جنوبی امریکہ',
+    fa: 'آمریکای جنوبی',
+    sw: 'Amerika Kusini',
   },
   oceania: {
     ar: 'أوقيانوسيا',
@@ -86,6 +198,22 @@ export const REGION_LABELS: Record<GlobalRegionId, Record<string, string>> = {
     es: 'Oceanía',
     pt: 'Oceania',
     tr: 'Okyanusya',
+    de: 'Ozeanien',
+    it: 'Oceania',
+    nl: 'Oceanië',
+    pl: 'Oceania',
+    ru: 'Океания',
+    hi: 'ओशिनिया',
+    bn: 'ওশেনিয়া',
+    id: 'Oseania',
+    vi: 'Châu Đại Dương',
+    th: 'โอเชียเนีย',
+    ja: 'オセアニア',
+    ko: '오세아니아',
+    zh: '大洋洲',
+    ur: 'اوشیانا',
+    fa: 'اقیانوسیه',
+    sw: 'Oceania',
   },
 };
 
@@ -530,3 +658,30 @@ export function convertGlobalCurrency(
   return Math.round(inUsd * toRate * 100) / 100;
 }
 
+const REGION_DISPLAY_CACHE = new Map<string, Intl.DisplayNames | null>();
+
+export function getLocalizedCountryName(
+  country: { code: string; nameAr: string; nameEn: string },
+  lang: string
+): string {
+  if (lang === 'ar') return country.nameAr;
+  if (lang === 'en') return country.nameEn;
+  const normalizedLang = lang === 'zh' ? 'zh-CN' : lang;
+  try {
+    let formatter = REGION_DISPLAY_CACHE.get(normalizedLang);
+    if (formatter === undefined) {
+      formatter =
+        typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+          ? new Intl.DisplayNames([normalizedLang], { type: 'region' })
+          : null;
+      REGION_DISPLAY_CACHE.set(normalizedLang, formatter);
+    }
+    const localized = formatter?.of(country.code.toUpperCase());
+    if (localized && localized.toUpperCase() !== country.code.toUpperCase()) {
+      return localized;
+    }
+  } catch {
+    // Fallback to English name if DisplayNames fails
+  }
+  return country.nameEn;
+}

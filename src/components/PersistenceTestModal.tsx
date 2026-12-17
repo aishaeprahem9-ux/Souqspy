@@ -192,8 +192,8 @@ export const PersistenceTestModal: React.FC<PersistenceTestModalProps> = ({
               </div>
               <div className="text-xs opacity-80">
                 {isRtl
-                  ? `الباقة: ${isAdmin ? 'ADMIN (PRO+)' : user.plan} · الرصيد: ${isAdmin || user.ai_unlimited ? '∞ غير محدود' : user.ai_credits}`
-                  : `Plan: ${isAdmin ? 'ADMIN (PRO+)' : user.plan} · AI Credits: ${isAdmin || user.ai_unlimited ? '∞ Unlimited' : user.ai_credits}`}
+                  ? `الباقة: ${isAdmin ? 'ADMIN (PRO+)' : user.plan} · الرصيد: ${isAdmin || user.ai_unlimited ? '∞ غير محدود' : Number(user.ai_credits || 0).toFixed(2)}`
+                  : `Plan: ${isAdmin ? 'ADMIN (PRO+)' : user.plan} · AI Credits: ${isAdmin || user.ai_unlimited ? '∞ Unlimited' : Number(user.ai_credits || 0).toFixed(2)}`}
               </div>
               <div className="text-[11px] font-mono opacity-80">
                 expires_at (Timestamp): {formatTimestampValue(serverSnapshot ? serverSnapshot.serverExpiresAt : user.expires_at, lang)}

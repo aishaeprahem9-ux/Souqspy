@@ -16,24 +16,26 @@ import {
   resolveCountryDialectSpec,
 } from './adStudio';
 
-test('AD_STUDIO_CREDIT_COST is 0.1 and decimal balance formatting matches spec', () => {
+test('AD_STUDIO_CREDIT_COST is 0.1 and 2-decimal balance formatting matches spec', () => {
   assert.equal(AD_STUDIO_CREDIT_COST, 0.1);
-  assert.equal(formatCreditsDecimal(100), '100.0');
-  assert.equal(formatCreditsDecimal(99.9), '99.9');
-  assert.equal(formatCreditsDecimal(99.8), '99.8');
-  assert.equal(formatCreditsDecimal(10), '10.0');
-  assert.equal(formatCreditsDecimal(9.9), '9.9');
-  assert.equal(formatCreditsDecimal(9), '9.0');
+  assert.equal(formatCreditsDecimal(100), '100.00');
+  assert.equal(formatCreditsDecimal(2.5), '2.50');
+  assert.equal(formatCreditsDecimal(99.9), '99.90');
+  assert.equal(formatCreditsDecimal(99.8), '99.80');
+  assert.equal(formatCreditsDecimal(10), '10.00');
+  assert.equal(formatCreditsDecimal(9.9), '9.90');
+  assert.equal(formatCreditsDecimal(9), '9.00');
   assert.equal(formatCreditsDecimal(99.85), '99.85');
+  assert.equal(formatCreditsDecimal(0.02), '0.02');
   assert.equal(computeBalanceAfterStudio(10.0), 9.9);
 
   assert.equal(
     formatStudioPreCostBanner(100),
-    'هذه التوليدة هتكلف 0.1 كريديت - رصيدك الحالي 100.0 - رصيدك بعد التوليد 99.9'
+    'هذه التوليدة هتكلف 0.1 كريديت - رصيدك الحالي 100.00 - رصيدك بعد التوليد 99.90'
   );
   assert.equal(
     formatStudioPostDeductionBanner(9.9),
-    'تم خصم 0.1 كريديت - رصيدك الجديد 9.9'
+    'تم خصم 0.1 كريديت - رصيدك الجديد 9.90'
   );
   assert.equal(
     formatStudioDialectHeader('سعودية'),

@@ -510,7 +510,7 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
 
   const selectionPreviewLine = isRtl
     ? formatSelectionCostPreviewAr(selectedCountries.length)
-    : `Selected ${selectedCountries.length} countries - Max possible cost ${maxPossibleCost} credits`;
+    : `Selected ${selectedCountries.length} countries - Pay only for what you see: 1 credit = 50 ads, e.g. 25 ads = 0.5 credit (Max initial: ${maxPossibleCost.toFixed(2)} credits)`;
 
   const preScanSummaryLine = isRtl
     ? formatPreScanSummaryAr({
@@ -518,7 +518,7 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
         currentCredits: currentBalance,
         unlimited,
       })
-    : `Selected ${selectedCountries.length} countries - Up to 50 ads max/country - Max cost ${maxPossibleCost} credits - Current balance ${unlimited ? '∞' : currentBalance}`;
+    : `Selected ${selectedCountries.length} countries - Up to 50 ads/country (proportional: ads/50, min 0.02) - Max cost ${maxPossibleCost.toFixed(2)} credits - Current balance ${unlimited ? '∞' : Number(currentBalance || 0).toFixed(2)}`;
 
   const cacheAgeHoursDisplay =
     completedSummary?.cachedAt != null
@@ -538,8 +538,8 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
             </h2>
             <p className="text-sm text-slate-600 mt-1">
               {isRtl
-                ? 'خريطة التشبع · غير محدودة · كل 50 إعلان = 1 كريديت — اختر الدول واضغط "احسب التشبع".'
-                : 'Saturation Map · Unlimited · Every 50 ads = 1 credit — Select countries and click Calculate Saturation.'}
+                ? 'خريطة التشبع · ادفع على قد ما تشوف: 1 كريديت = 50 إعلان (مثلاً 25 إعلان = 0.5 كريديت) — اختر الدول واضغط "احسب التشبع".'
+                : 'Saturation Map · Pay only for what you see: 1 credit = 50 ads, e.g. 25 ads = 0.5 credit — Select countries and click Calculate Saturation.'}
             </p>
           </div>
           {scanning && (
@@ -804,7 +804,7 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
               {isRtl
                 ? formatPostScanBreakdownAr(completedSummary.breakdown)
                 : completedSummary.breakdown
-                    .map((b) => `${b.countryNameEn}: ${b.adCount} ads - ${b.creditsUsed} credits`)
+                    .map((b) => `${b.countryNameEn}: ${b.adCount} ads - ${Number(b.creditsUsed).toFixed(2)} credits`)
                     .join(', ')}
             </div>
             <div className="text-sm font-extrabold text-emerald-900">
@@ -815,7 +815,7 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
                     newBalance: completedSummary.newBalance,
                     unlimited: completedSummary.unlimited,
                   })
-                : `Total: ${completedSummary.totalAds} ads - Deducted ${completedSummary.creditsDeducted} credits - New balance ${completedSummary.unlimited ? '∞' : completedSummary.newBalance}`}
+                : `Total: ${completedSummary.totalAds} ads - Deducted ${Number(completedSummary.creditsDeducted).toFixed(2)} credits - New balance ${completedSummary.unlimited ? '∞' : Number(completedSummary.newBalance).toFixed(2)}`}
             </div>
           </div>
         )}
@@ -882,7 +882,11 @@ export const SaturationCalculatorPanel: React.FC<SaturationCalculatorPanelProps>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs font-mono font-bold">
                       <span>{isRtl ? `نسبة التشبع: ${satPercent}%` : `Saturation: ${satPercent}%`}</span>
-                      <span>{isRtl ? `${creditsForCountry} كريديت` : `${creditsForCountry} cr`}</span>
+                      <span>
+                        {isRtl
+                          ? `${Number(creditsForCountry).toFixed(2)} كريديت`
+                          : `${Number(creditsForCountry).toFixed(2)} cr`}
+                      </span>
                     </div>
                     <div className="w-full h-1.5 bg-white/80 rounded-full overflow-hidden">
                       <div

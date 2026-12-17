@@ -40,13 +40,15 @@ test('defines exact 11 Arab countries for saturation checkboxes including TN', (
   assert.deepEqual(normalizeSelectedSaturationCountries(['SA', 'EG', 'SA', 'US']), ['SA', 'EG', 'US']);
 });
 
-test('calculates per-country credits cleanly: 1 credit = 50 ads (0->0, 1-50->1, 51-100->2)', () => {
+test('calculates proportional per-country credits cleanly: ads / 50, min 0.02', () => {
   assert.ok(SATURATION_MAX_ADS_PER_COUNTRY >= 1000);
   assert.equal(calculateCountrySaturationCredits(0), 0);
-  assert.equal(calculateCountrySaturationCredits(1), 1);
-  assert.equal(calculateCountrySaturationCredits(22), 1);
+  assert.equal(calculateCountrySaturationCredits(1), 0.02);
+  assert.equal(calculateCountrySaturationCredits(5), 0.1);
+  assert.equal(calculateCountrySaturationCredits(22), 0.44);
+  assert.equal(calculateCountrySaturationCredits(25), 0.5);
   assert.equal(calculateCountrySaturationCredits(50), 1);
-  assert.equal(calculateCountrySaturationCredits(51), 2);
+  assert.equal(calculateCountrySaturationCredits(73), 1.46);
   assert.equal(calculateCountrySaturationCredits(100), 2);
   assert.equal(calculateCountrySaturationCredits(150), 3);
 });
@@ -119,32 +121,33 @@ test('builds compound cache key combining product AND sorted selected countries'
 test('formats exact Arabic preview, breakdown, total, and credit log strings', () => {
   assert.equal(
     formatSelectionCostPreviewAr(3),
-    'اخترت 3 دول - الدفعة الأولى 50 إعلان/دولة - التكلفة: 3 كريديت (كل 50 إعلان = 1 كريديت)'
+    'اخترت 3 دول - ادفع فقط على قد ما تشوف: 1 كريديت = 50 إعلان (مثلاً 25 إعلان = 0.5 كريديت · الحد الأقصى للدفعة الأولى 3 كريديت)'
   );
   assert.equal(
     formatPreScanSummaryAr({ selectedCount: 3, currentCredits: 100 }),
-    'اخترت 3 دول - إعلانات غير محدودة (50 إعلان بكل دفعة) - التكلفة الأولى 3 كريديت - رصيدك الحالي 100'
+    'اخترت 3 دول - إعلانات غير محدودة (50 إعلان = 1.00 كريديت بخصم تناسبي حتى 0.02 حد أدنى) - الحد الأقصى الأولي 3 كريديت - رصيدك الحالي 100.00'
   );
 
   const dual = calculateTotalSaturationCredits([
     { countryCode: 'SA', adCount: 50 },
     { countryCode: 'EG', adCount: 22 },
   ]);
+  assert.equal(dual.totalCredits, 1.44);
   assert.equal(
     formatPostScanBreakdownAr(dual.breakdown),
-    'السعودية: ظهر 50 إعلان - 1 كريديت، مصر: ظهر 22 إعلان - 1 كريديت'
+    'السعودية: ظهر 50 إعلان - 1.00 كريديت، مصر: ظهر 22 إعلان - 0.44 كريديت'
   );
   assert.equal(
-    formatPostScanTotalAr({ totalAds: 72, totalCredits: 2, newBalance: 98 }),
-    'الإجمالي: ظهر 72 إعلان - تم خصم 2 كريديت - رصيدك الجديد 98'
+    formatPostScanTotalAr({ totalAds: 72, totalCredits: 1.44, newBalance: 98.56 }),
+    'الإجمالي: ظهر 72 إعلان - تم خصم 1.44 كريديت - رصيدك الجديد 98.56'
   );
   assert.equal(
     formatSaturationCreditLogAr({
       product: 'ساعة',
       countryCodes: ['EG', 'SA'],
       totalAds: 72,
-      totalCredits: 2,
+      totalCredits: 1.44,
     }),
-    'تشبع - ساعة - الدول: مصر، السعودية - 72 إعلان - خصم 2 كريديت'
+    'تشبع - ساعة - الدول: مصر، السعودية - 72 إعلان - خصم 1.44 كريديت'
   );
 });

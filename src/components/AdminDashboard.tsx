@@ -2244,7 +2244,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span className="font-bold text-slate-800">
                         {isRtl ? 'إدارة رصيد الذكاء الاصطناعي:' : 'AI Credits Control:'}{' '}
                         <span className="font-mono text-emerald-700">
-                          {editingUser.ai_unlimited ? '∞ غير محدود' : editingUser.ai_credits}
+                          {editingUser.ai_unlimited ? '∞ غير محدود' : Number(editingUser.ai_credits || 0).toFixed(2)}
                         </span>
                       </span>
                       <span className="text-slate-500">
@@ -2448,7 +2448,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-end font-mono tabular-nums">
                             <div className="font-bold">
-                              {u.ai_unlimited ? '∞' : u.ai_credits}
+                              {u.ai_unlimited ? '∞' : Number(u.ai_credits || 0).toFixed(2)}
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {isRtl ? `استخدم: ${usedCount}` : `Used: ${usedCount}`}

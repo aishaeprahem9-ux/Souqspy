@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ARAB_COUNTRIES } from '../utils/arabCountries';
-import { getGlobalCountry } from '../utils/globalCountries';
+import { getGlobalCountry, getLocalizedCountryName } from '../utils/globalCountries';
 import {
   CANONICAL_EGP_PRICES,
   applyDiscountCode,
@@ -30,7 +30,6 @@ import {
   getFeatureLockAlert,
   isFeatureUnlockedForUser,
   type FeatureAccessContext,
-  type SmartLockAlertResult,
 } from '../utils/smartLock';
 import { TEXT_MAP } from '../utils/i18n';
 import { getLandingCopy } from '../utils/landingCopy';
@@ -99,7 +98,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [expandedFeatureIds, setExpandedFeatureIds] = useState<Record<string, boolean>>({});
-  const [activeLockAlert, setActiveLockAlert] = useState<SmartLockAlertResult | null>(null);
+  const [activeLockFeature, setActiveLockFeature] = useState<(typeof FEATURE_CATALOG)[number] | null>(null);
 
   const countryObj = getGlobalCountry(selectedCountry);
   const enabledPlans = plans.filter((p) => p.enabled);
@@ -135,8 +134,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       onOpenDashboard(res.dashboardTabId);
       return;
     }
-    setActiveLockAlert(res);
+    setActiveLockFeature(feat);
   };
+
+  const localizedLockDialog = useMemo(() => {
+    if (!activeLockFeature) return null;
+    const alert = getFeatureLockAlert(activeLockFeature, featureCtx);
+    if (alert.unlocked) return null;
+    const activeTier = featureCtx.isPaidActive ? featureCtx.effectivePlan : 'NONE';
+    let message = copy.lockMessages.visitorAgencyMsg;
+    let ctaLabel = copy.lockMessages.visitorAgencyCta;
+    if (featureCtx.isSuspended) {
+      message = copy.lockMessages.suspendedMsg;
+      ctaLabel = copy.lockMessages.suspendedCta;
+    } else if (activeTier === 'STARTER' && activeLockFeature.tier === 'PRO') {
+      message = copy.lockMessages.starterProMsg;
+      ctaLabel = copy.lockMessages.starterProCta;
+    } else if ((activeTier === 'STARTER' || activeTier === 'PRO') && activeLockFeature.tier === 'AGENCY') {
+      message = copy.lockMessages.upgradeAgencyMsg;
+      ctaLabel = copy.lockMessages.upgradeAgencyCta;
+    } else if (activeLockFeature.tier === 'STARTER') {
+      message = copy.lockMessages.visitorStarterMsg;
+      ctaLabel = copy.lockMessages.visitorStarterCta;
+    } else if (activeLockFeature.tier === 'PRO') {
+      message = copy.lockMessages.visitorProMsg;
+      ctaLabel = copy.lockMessages.visitorProCta;
+    }
+    return {
+      title: copy.features[activeLockFeature.id]?.name || activeLockFeature.nameEn,
+      message,
+      ctaLabel,
+      subscribeUrl: alert.subscribeUrl,
+      targetPlan: alert.targetPlan,
+    };
+  }, [activeLockFeature, featureCtx, copy]);
 
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,7 +180,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setPromoFeedback(copy.promoApplied(match.discount_percent, match.code));
     } else {
       setAppliedPromo(null);
-      setPromoFeedback(testRes.reason || copy.promoInvalid);
+      setPromoFeedback(copy.promoInvalid);
     }
   };
 
@@ -209,7 +240,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4 sm:gap-8">
@@ -277,11 +308,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={onToggleLang}
-                  aria-label={isRtl ? 'Switch to English' : 'التبديل إلى العربية'}
+                  aria-label={copy.footerToggleLang}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Globe className="w-4 h-4 text-slate-500" />
-                  <span>{isRtl ? 'English' : 'العربية'}</span>
+                  <span>{copy.footerToggleLang}</span>
                 </button>
               )}
             </div>
@@ -366,7 +397,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-full min-h-[260px] sm:min-h-[360px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                 <img
                   src="/src/assets/images/hero_souqspy_desk_1796662857095.jpg"
-                  alt={isRtl ? 'بيئة عمل تاجر التجارة الإلكترونية العربي مع سوق سباي' : 'Arab e-commerce merchant workspace'}
+                  alt={copy.heroImgAlt}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -420,7 +451,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                 <img
                   src="/src/assets/images/creator_ugc_studio_1796662857225.jpg"
-                  alt={isRtl ? 'تصوير منتجات التجارة الإلكترونية وإعلانات الفيديو' : 'E-commerce product video studio'}
+                  alt={copy.studioImgAlt}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -444,11 +475,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <span className="font-mono tabular-nums font-bold text-emerald-700">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <span className="font-mono font-bold text-slate-700">{feat.tier}</span>
+                      <span className="font-mono font-bold text-slate-700">
+                        {copy.planNames[feat.tier] || feat.tier}
+                      </span>
                     </div>
 
                     <h3 className="text-base font-extrabold text-slate-900 leading-snug">
-                      {isRtl ? feat.nameAr : feat.nameEn}
+                      {copy.features[feat.id]?.name || feat.nameEn}
                     </h3>
                   </div>
 
@@ -489,7 +522,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                     {isExpanded && (
                       <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3 line-clamp-3">
-                        {isRtl ? feat.expandDescAr : feat.expandDescEn}
+                        {copy.features[feat.id]?.desc || feat.expandDescEn}
                       </p>
                     )}
                   </div>
@@ -622,11 +655,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           )}
 
           <p className="mb-4 text-xs font-semibold text-emerald-700">
-            {primaryCurrency === 'EGP'
-              ? 'السعر يتحدث يوميا حسب سعر الدولار'
-              : isRtl
-                ? 'أسعار دولية ثابتة بالدولار الأمريكي: Basic $19 · Pro $48 · Agency $140'
-                : 'Fixed USD Pricing: Basic $19 · Pro $48 · Agency $140'}
+            {primaryCurrency === 'EGP' ? copy.egpDailyNote : copy.usdFixedNote}
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -638,13 +667,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               const finalUsd = FIXED_USD_PLAN_PRICES[plan.id];
               const dualText = formatDualPlanPrice(finalEgp, usdRate, primaryCurrency);
               const isPro = plan.id === 'PRO';
+              const localizedPlanName = copy.planNames[plan.id] || plan.name_en;
               const whatsappHref = buildWhatsAppSubscribeUrl({
                 whatsappNumber,
                 userName: user?.name,
                 userGmail: user?.gmail,
-                planName: `${plan.id}${appliedPromo ? ` (كود ${appliedPromo.code})` : ''}`,
+                planName: `${localizedPlanName}${appliedPromo ? ` (${appliedPromo.code})` : ''}`,
                 priceText: dualText,
-                countryName: isRtl ? countryObj.nameAr : countryObj.nameEn,
+                countryName: getLocalizedCountryName(countryObj, lang),
               });
 
               return (
@@ -669,7 +699,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </span>
                     </div>
                     <h3 className="text-xl font-extrabold text-slate-900">
-                      {copy.planNames[plan.id] || (isRtl ? plan.name_ar : plan.name_en)}
+                      {copy.planNames[plan.id] || plan.name_en}
                     </h3>
 
                     <div className="mt-4 pb-5 border-b border-slate-200 space-y-1">
@@ -690,7 +720,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
-                      {(isRtl ? plan.features_ar : plan.features_en).map((feat, i) => (
+                      {(copy.planFeatures[plan.id] || plan.features_en).map((feat, i) => (
                         <li key={i} className="flex items-start gap-2">
                           <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                           <span>{feat}</span>
@@ -790,10 +820,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </main>
 
       {/* Dismissible In-Page Smart Lock Alert Dialog */}
-      {activeLockAlert && (
+      {localizedLockDialog && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setActiveLockAlert(null)}
+          onClick={() => setActiveLockFeature(null)}
         >
           <div
             role="alertdialog"
@@ -808,13 +838,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <Lock className="w-4 h-4" />
                 </div>
                 <h3 id="smart-lock-title" className="text-base font-extrabold text-slate-900">
-                  {isRtl ? activeLockAlert.titleAr : activeLockAlert.titleEn}
+                  {localizedLockDialog.title}
                 </h3>
               </div>
               <button
                 type="button"
-                aria-label={isRtl ? 'إغلاق التنبيه' : 'Close alert'}
-                onClick={() => setActiveLockAlert(null)}
+                aria-label={copy.lockCloseAria}
+                onClick={() => setActiveLockFeature(null)}
                 className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
@@ -822,30 +852,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <p className="text-sm font-semibold text-slate-700 leading-relaxed">
-              {isRtl ? activeLockAlert.messageAr : activeLockAlert.messageEn}
+              {localizedLockDialog.message}
             </p>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setActiveLockAlert(null)}
+                onClick={() => setActiveLockFeature(null)}
                 className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
               >
-                {isRtl ? 'إغلاق' : 'Close'}
+                {copy.closeLabel}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   const target =
-                    activeLockAlert.subscribeUrl === '/subscribe'
+                    localizedLockDialog.subscribeUrl === '/subscribe'
                       ? undefined
-                      : activeLockAlert.targetPlan;
-                  setActiveLockAlert(null);
+                      : localizedLockDialog.targetPlan;
+                  setActiveLockFeature(null);
                   onOpenSubscribe(target);
                 }}
                 className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
               >
-                {isRtl ? activeLockAlert.ctaLabelAr : activeLockAlert.ctaLabelEn}
+                {localizedLockDialog.ctaLabel}
               </button>
             </div>
           </div>
@@ -865,7 +895,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onToggleLang}
               className="text-sm font-medium text-slate-600 hover:text-slate-900"
             >
-              {isRtl ? 'Switch to English' : 'التبديل للعربية'}
+              {copy.footerToggleLang}
             </button>
           </div>
 
@@ -875,7 +905,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </span>
             {ARAB_COUNTRIES.map((c, idx) => (
               <span key={c.code}>
-                {c.flag} {isRtl ? c.nameAr : c.nameEn}
+                {c.flag} {getLocalizedCountryName(c, lang)}
                 {idx < ARAB_COUNTRIES.length - 1 ? ' · ' : ''}
               </span>
             ))}
@@ -889,21 +919,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => onNavigateLegal?.('privacy')}
                 className="hover:text-slate-900 font-semibold"
               >
-                {isRtl ? 'سياسة الخصوصية' : 'Privacy Policy'}
+                {copy.footerPrivacy}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateLegal?.('terms')}
                 className="hover:text-slate-900 font-semibold"
               >
-                {isRtl ? 'الشروط والأحكام' : 'Terms & Conditions'}
+                {copy.footerTerms}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateLegal?.('refund')}
                 className="hover:text-slate-900 font-semibold"
               >
-                {isRtl ? 'سياسة الاسترداد' : 'Refund Policy'}
+                {copy.footerRefund}
               </button>
             </div>
             <span>{copy.footerRealData}</span>

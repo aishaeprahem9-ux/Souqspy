@@ -339,12 +339,12 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                 ? 'متتبع تغيّر الأسعار الحقيقي'
                 : 'Real Price Tracker'
               : isRtl
-                ? 'بحث إعلانات حقيقي في 195+ دولة · غير محدود · كل 50 إعلان = 1 كريديت'
+                ? 'بحث إعلانات حقيقي في 195+ دولة · ادفع على قد ما تشوف: 1 كريديت = 50 إعلان'
                 : locale.search.titleGlobal}
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="font-mono font-semibold text-emerald-700">
-              {isRtl ? 'إعلانات غير محدودة · كل 50 إعلان = 1 كريديت' : locale.search.creditsNote}
+              {isRtl ? 'ادفع على قد ما تشوف: 1 كريديت = 50 إعلان (مثلاً 25 إعلان = 0.5 كريديت)' : locale.search.creditsNote}
             </span>
             {dailyPaidSearches && dailyPaidSearches.limit !== null && (
               <span className="font-mono font-bold text-slate-800">
@@ -584,10 +584,14 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
             <span>
               {(() => {
                 const shown = Math.min(visibleCount, filteredAds.length);
-                const cost = lastSearchSummary?.fromCache ? 0 : Math.ceil(shown / 50);
+                const cost =
+                  lastSearchSummary?.fromCache || shown <= 0
+                    ? 0
+                    : Math.max(0.02, Math.round((shown / 50) * 100) / 100);
+                const costFormatted = cost.toFixed(2);
                 return isRtl
-                  ? `تم عرض ${shown} إعلان · التكلفة: ${cost} كريديت · عرضت ${shown} من ${filteredAds.length} إعلان متاح`
-                  : `Showing ${shown} of ${filteredAds.length} ads · Cost: ${cost} credits`;
+                  ? `تم عرض ${shown} إعلان · التكلفة: ${costFormatted} كريديت · عرضت ${shown} من ${filteredAds.length} إعلان متاح`
+                  : `Showing ${shown} of ${filteredAds.length} ads · Cost: ${costFormatted} credits`;
               })()}
             </span>
             {lastSearchSummary?.fromCache && (
@@ -640,55 +644,64 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
             })}
           </div>
 
-          {/* Unlimited Load More (50 by 50) */}
-          {visibleCount < filteredAds.length && (
-            <div className="flex flex-col items-center gap-2 pt-2">
-              {!isAdmin && !hasUnlimitedCredits && !user.ai_unlimited && !lastSearchSummary?.fromCache && (
-                <p className="text-xs text-slate-600 font-semibold">
-                  {isRtl
-                    ? `سيتم خصم 1 كريديت لعرض 50 إعلان إضافي. رصيدك: ${liveCredits ?? user.ai_credits}`
-                    : `1 credit will be deducted to load 50 more ads. Balance: ${liveCredits ?? user.ai_credits}`}
-                </p>
-              )}
-              {loadMoreError && (
-                <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  <span>{loadMoreError}</span>
-                  <a
-                    href="#pricing"
-                    className="px-2.5 py-1 rounded bg-red-700 text-white hover:bg-red-800"
-                  >
-                    {isRtl ? 'اشحن رصيد' : 'Top Up Credits'}
-                  </a>
-                </div>
-              )}
-              <button
-                type="button"
-                data-testid="load-more-ads-btn"
-                onClick={() => {
-                  const balance = liveCredits ?? user.ai_credits ?? 0;
-                  const isFree =
-                    Boolean(isAdmin || hasUnlimitedCredits || user.ai_unlimited || lastSearchSummary?.fromCache);
-                  if (!isFree && balance <= 0) {
-                    setLoadMoreError(
-                      isRtl ? 'رصيدك خلص، اشحن عشان تكمل' : 'You are out of credits. Top up to continue.'
-                    );
-                    return;
-                  }
-                  setLoadMoreError(null);
-                  setVisibleCount((prev) => prev + 50);
-                }}
-                className="px-5 py-2.5 text-sm font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-              >
-                {lastSearchSummary?.fromCache || isAdmin || hasUnlimitedCredits || user.ai_unlimited
-                  ? isRtl
-                    ? 'عرض 50 إعلان إضافي (مجاني)'
-                    : 'Load 50 More Ads (Free)'
-                  : isRtl
-                    ? 'عرض 50 إعلان إضافي - 1 كريديت'
-                    : 'Load 50 More Ads - 1 Credit'}
-              </button>
-            </div>
-          )}
+          {/* Unlimited Load More (up to 50 per batch, proportional cost) */}
+          {visibleCount < filteredAds.length && (() => {
+            const nextBatchCount = Math.min(50, Math.max(0, filteredAds.length - visibleCount));
+            const nextBatchCost =
+              lastSearchSummary?.fromCache || isAdmin || hasUnlimitedCredits || user.ai_unlimited
+                ? 0
+                : Math.max(0.02, Math.round((nextBatchCount / 50) * 100) / 100);
+            const balanceVal = (Math.round(Number(liveCredits ?? user.ai_credits ?? 0) * 100) / 100).toFixed(2);
+            const nextBatchCostText = nextBatchCost.toFixed(2);
+            return (
+              <div className="flex flex-col items-center gap-2 pt-2">
+                {!isAdmin && !hasUnlimitedCredits && !user.ai_unlimited && !lastSearchSummary?.fromCache && (
+                  <p className="text-xs text-slate-600 font-semibold">
+                    {isRtl
+                      ? `سيتم خصم ${nextBatchCostText} كريديت لعرض ${nextBatchCount} إعلان إضافي. رصيدك: ${balanceVal}`
+                      : `${nextBatchCostText} credits will be deducted to load ${nextBatchCount} more ads. Balance: ${balanceVal}`}
+                  </p>
+                )}
+                {loadMoreError && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                    <span>{loadMoreError}</span>
+                    <a
+                      href="#pricing"
+                      className="px-2.5 py-1 rounded bg-red-700 text-white hover:bg-red-800"
+                    >
+                      {isRtl ? 'اشحن رصيد' : 'Top Up Credits'}
+                    </a>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  data-testid="load-more-ads-btn"
+                  onClick={() => {
+                    const balance = liveCredits ?? user.ai_credits ?? 0;
+                    const isFree =
+                      Boolean(isAdmin || hasUnlimitedCredits || user.ai_unlimited || lastSearchSummary?.fromCache);
+                    if (!isFree && balance < 0.02) {
+                      setLoadMoreError(
+                        isRtl ? 'رصيدك خلص، اشحن عشان تكمل' : 'You are out of credits. Top up to continue.'
+                      );
+                      return;
+                    }
+                    setLoadMoreError(null);
+                    setVisibleCount((prev) => prev + 50);
+                  }}
+                  className="px-5 py-2.5 text-sm font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+                >
+                  {lastSearchSummary?.fromCache || isAdmin || hasUnlimitedCredits || user.ai_unlimited
+                    ? isRtl
+                      ? `عرض ${nextBatchCount} إعلان إضافي (مجاني)`
+                      : `Load ${nextBatchCount} More Ads (Free)`
+                    : isRtl
+                      ? `عرض ${nextBatchCount} إعلان إضافي - ${nextBatchCostText} كريديت`
+                      : `Load ${nextBatchCount} More Ads - ${nextBatchCostText} Credits`}
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

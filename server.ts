@@ -1330,7 +1330,7 @@ async function startServer() {
               isAdmin: adminBypass,
               fallbackCredits: effectiveCredits,
               deduct: false,
-              requiredCredits: 0.5,
+              requiredCredits: 0.02,
             }).catch(() => null),
             getDailyPaidSearchStatus({
               userId: effectiveUserId,
@@ -1377,7 +1377,7 @@ async function startServer() {
       }
     }
 
-    // 3. Cache miss -> pre-check user has at least 0.5 credits before hitting Apify
+    // 3. Cache miss -> pre-check user has at least 0.02 credits (minimum 1 ad cost) before hitting Apify
     try {
       const preCredit = await checkCredits({
         userId: effectiveUserId,
@@ -1385,7 +1385,7 @@ async function startServer() {
         aiUnlimited: effectiveUnlimited,
         isAdmin: adminBypass,
         fallbackCredits: effectiveCredits,
-        requiredCredits: 0.5,
+        requiredCredits: 0.02,
         deduct: false,
       });
       if (!preCredit.allowed) {
@@ -1397,7 +1397,7 @@ async function startServer() {
         });
       }
     } catch {
-      if (!adminBypass && !effectiveUnlimited && typeof effectiveCredits === 'number' && effectiveCredits < 0.5) {
+      if (!adminBypass && !effectiveUnlimited && typeof effectiveCredits === 'number' && effectiveCredits < 0.02) {
         return res.status(402).json({
           ads: [],
           creditsDeducted: 0,
@@ -1516,9 +1516,9 @@ async function startServer() {
         });
       }
 
-      // 4. Universal Unlimited Fair Credit Deduction:
+      // 4. Proportional Fair Credit Deduction:
       //    fromCache / staleFallback / 0 ads => 0 credits
-      //    live ads => ceil(totalAdsShown / 50) credits (1-50 = 1, 51-100 = 2, 101-150 = 3, ...)
+      //    live ads => roundCredits(totalAdsShown / 50) with 0.02 minimum per search (50=1.00, 25=0.50, 5=0.10, 1=0.02, 73=1.46)
       const searchCost = calculateSearchCreditCost(returnedAds.length, {
         fromCache: queued.fromCache,
         staleFallback: Boolean(queued.staleFallback),
@@ -1595,7 +1595,7 @@ async function startServer() {
           isAdmin: adminBypass,
           fallbackCredits: effectiveCredits,
           deduct: false,
-          requiredCredits: 0.5,
+          requiredCredits: 0.02,
         }).catch(() => null);
         if (snapshot && !snapshot.unlimited) {
           remainingCredits = snapshot.remainingCredits;

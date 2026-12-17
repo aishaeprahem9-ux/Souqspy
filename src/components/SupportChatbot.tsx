@@ -5,6 +5,7 @@ import { auth, db } from '../firebase';
 import { notifyOwnerWhatsApp } from '../services/apiClient';
 import { OWNER_WHATSAPP_INTL } from '../utils/paymentVerification';
 import { generateSupportBotReply } from '../utils/supportBot';
+import { getSupportChatUiCopy } from '../utils/supportChatI18n';
 import type { CurrencyCode, PlanRecord } from '../utils/pricing';
 import type { Language, PaymentMethodDoc, UserProfile } from '../types';
 
@@ -30,7 +31,8 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
   paymentMethods,
   user,
 }) => {
-  const isRtl = lang === 'ar';
+  const isRtl = ['ar', 'ur', 'fa'].includes(lang);
+  const chatCopy = getSupportChatUiCopy(lang);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -38,12 +40,17 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
     {
       id: 'welcome',
       sender: 'bot',
-      text:
-        lang === 'ar'
-          ? 'أهلاً بك في خدمة عملاء SouqSpy! اسألني عن الأسعار، الباقات، طريقة الدفع، إزاي تلاقي إعلان، أو إزاي تقارن إعلانك.'
-          : 'Welcome to SouqSpy Support! Ask about pricing, plans, payment methods, finding ads, or comparing your ad.',
+      text: getSupportChatUiCopy(lang).welcome,
     },
   ]);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.length === 1 && prev[0].id === 'welcome'
+        ? [{ id: 'welcome', sender: 'bot', text: chatCopy.welcome }]
+        : prev
+    );
+  }, [chatCopy.welcome]);
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,15 +60,7 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
     }
   }, [messages, open]);
 
-  const quickQuestions = isRtl
-    ? [
-        'الأسعار',
-        'الباقات',
-        'طريقة الدفع',
-        'إزاي ألاقي إعلان',
-        'إزاي أقارن إعلاني',
-      ]
-    : ['Prices', 'Plans', 'Payment methods', 'Find ads', 'Compare my ad'];
+  const quickQuestions = chatCopy.quickQuestions;
 
   const handleSend = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -84,8 +83,8 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
         currency,
         plans,
         paymentMethods,
-        userName: user?.name || (isRtl ? 'زائر الموقع' : 'Website Visitor'),
-        userId: user?.user_id || (isRtl ? 'غير مسجل بعد' : 'Not signed in'),
+        userName: user?.name || chatCopy.visitorLabel,
+        userId: user?.user_id || chatCopy.notSignedInLabel,
         userPlan: user?.plan || 'NONE',
         nowIso,
       });
@@ -168,17 +167,17 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
               <Headphones className="w-4 h-4 text-emerald-400" />
               <div>
                 <div className="text-sm font-bold leading-tight">
-                  {isRtl ? 'خدمة عملاء SouqSpy' : 'SouqSpy Support'}
+                  {chatCopy.headerTitle}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  {isRtl ? 'رد فوري وتحويل مباشر للمالك للشكاوى' : 'Instant answers & owner escalation'}
+                  {chatCopy.headerSubtitle}
                 </div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label={isRtl ? 'إغلاق المحادثة' : 'Close chat'}
+              aria-label={chatCopy.closeChatAria}
               className="p-1 text-slate-300 hover:text-white rounded-lg"
             >
               <X className="w-4 h-4" />
@@ -210,7 +209,7 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
                     rel="noreferrer"
                     className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
                   >
-                    <span>{isRtl ? 'إرسال مباشر على واتساب المالك' : 'Send on Owner WhatsApp'}</span>
+                    <span>{chatCopy.sendWhatsapp}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
@@ -240,14 +239,14 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={isRtl ? 'اكتب سؤالك أو مشكلتك...' : 'Ask a question or report an issue...'}
+              placeholder={chatCopy.placeholder}
               className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
             <button
               data-testid="support-chatbot-send"
               type="submit"
               disabled={sending || !input.trim()}
-              aria-label={isRtl ? 'إرسال' : 'Send'}
+              aria-label={chatCopy.sendAria}
               className="p-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
@@ -263,7 +262,7 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
         className="inline-flex items-center gap-2 px-4 py-3 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-lg hover:bg-slate-800 transition-colors"
       >
         <MessageSquare className="w-4 h-4 text-emerald-400" />
-        <span>{isRtl ? 'خدمة العملاء' : 'Support Chat'}</span>
+        <span>{chatCopy.buttonLabel}</span>
       </button>
     </div>
   );

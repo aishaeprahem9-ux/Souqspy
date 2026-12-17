@@ -628,7 +628,7 @@ export function roundStudioCredits(value: number): number {
 export function formatCreditsDecimal(value: number): string {
   const rounded = roundStudioCredits(value);
   return rounded.toLocaleString('en-US', {
-    minimumFractionDigits: 1,
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
     useGrouping: false,
   });

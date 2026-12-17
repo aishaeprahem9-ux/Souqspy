@@ -8,19 +8,17 @@ import {
   calculateTotalSaturationCredits,
 } from './saturationCalculator';
 
-test('Test 1: Search Jacket France with Load More 2x -> 150 ads = 3 credits (not 1, not 10)', () => {
+test('Test 1: Proportional search billing (ads_shown / 50, min 0.02, never rounded up)', () => {
   assert.ok(MAX_ADS_PER_SEARCH >= 1000);
-  // First load (50 ads)
   assert.equal(calculateSearchCreditCost(50), 1);
-  // Load More #1 (100 ads total)
+  assert.equal(calculateSearchCreditCost(25), 0.5);
+  assert.equal(calculateSearchCreditCost(5), 0.1);
+  assert.equal(calculateSearchCreditCost(1), 0.02);
+  assert.equal(calculateSearchCreditCost(73), 1.46);
   assert.equal(calculateSearchCreditCost(100), 2);
-  // Load More #2 (150 ads total)
   assert.equal(calculateSearchCreditCost(150), 3);
-  // Unlimited progression
-  assert.equal(calculateSearchCreditCost(151), 4);
+  assert.equal(calculateSearchCreditCost(151), 3.02);
   assert.equal(calculateSearchCreditCost(200), 4);
-  assert.equal(calculateSearchCreditCost(1), 1);
-  assert.equal(calculateSearchCreditCost(15), 1); // old 0.5 rule DELETED
 });
 
 test('Test 2: Saturation 1 country, 100 ads = 2 credits', () => {

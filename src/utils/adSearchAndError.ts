@@ -760,14 +760,15 @@ export function buildAccurateSearchFeedback(params: {
     hiddenByFilters,
   } = params;
 
+  const formattedDeducted = (Math.round((Number(creditsDeducted) || 0) * 100) / 100).toFixed(2);
   const costNoteAr = fromCache
-    ? 'من الكاش (0 كريديت)'
+    ? 'من الكاش (0.00 كريديت)'
     : rawReturnedCount === 0
-      ? '0 كريديت'
-      : `الخصم العادل: ${creditsDeducted} كريديت`;
+      ? '0.00 كريديت'
+      : `الخصم العادل: ${formattedDeducted} كريديت`;
   const costNoteEn = fromCache
-    ? 'from cache (0 credits)'
-    : `cost: ${creditsDeducted} credits`;
+    ? 'from cache (0.00 credits)'
+    : `cost: ${formattedDeducted} credits`;
 
   if (displayedCount === 0) {
     if (hiddenByFilters && hiddenByFilters.keywordAndCountryMatches > 0) {

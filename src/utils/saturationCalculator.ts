@@ -31,7 +31,8 @@ export type SaturationCountryCode = string;
 
 export const SATURATION_MAX_ADS_PER_COUNTRY = 5000 as const; // Unlimited per country (batched 50/page)
 export const SATURATION_ADS_PER_CREDIT = 50 as const;
-export const MAX_CREDITS_PER_COUNTRY = 1 as const; // Initial batch: 50 ads = 1 credit
+export const SATURATION_MIN_CREDITS_PER_COUNTRY = 0.02 as const;
+export const MAX_CREDITS_PER_COUNTRY = 1 as const; // Initial batch: max 50 ads = 1.00 credit
 
 export const ERROR_SELECT_ONE_COUNTRY_AR = 'اختار دولة واحدة على الأقل';
 export const ERROR_SELECT_ONE_COUNTRY_EN = 'Select at least one country';
@@ -73,7 +74,12 @@ export function calculateCountrySaturationCredits(adCount: number): number {
   if (typeof adCount !== 'number' || !Number.isFinite(adCount) || adCount <= 0) {
     return 0;
   }
-  return Math.ceil(Math.floor(adCount) / SATURATION_ADS_PER_CREDIT);
+  const wholeAds = Math.floor(adCount);
+  if (wholeAds <= 0) return 0;
+  return Math.max(
+    SATURATION_MIN_CREDITS_PER_COUNTRY,
+    Math.round((wholeAds / SATURATION_ADS_PER_CREDIT) * 100) / 100
+  );
 }
 
 export function calculateMaxPossibleSaturationCredits(selectedCountries: readonly string[]): number {
@@ -129,7 +135,7 @@ export function calculateTotalSaturationCredits(
     const globalCountry = getGlobalCountry(code);
 
     totalAds += safeAds;
-    totalCredits += creditsUsed;
+    totalCredits = Math.round((totalCredits + creditsUsed) * 100) / 100;
     breakdown.push({
       countryCode: globalCountry.code,
       countryNameAr: globalCountry.nameAr,
@@ -213,7 +219,7 @@ export function buildSaturationCompoundCacheKey(
 export function formatSelectionCostPreviewAr(selectedCount: number): string {
   const safeCount = Math.max(0, Math.floor(selectedCount));
   const initialCost = safeCount * MAX_CREDITS_PER_COUNTRY;
-  return `اخترت ${safeCount} دول - الدفعة الأولى 50 إعلان/دولة - التكلفة: ${initialCost} كريديت (كل 50 إعلان = 1 كريديت)`;
+  return `اخترت ${safeCount} دول - ادفع فقط على قد ما تشوف: 1 كريديت = 50 إعلان (مثلاً 25 إعلان = 0.5 كريديت · الحد الأقصى للدفعة الأولى ${initialCost} كريديت)`;
 }
 
 export function formatPreScanSummaryAr(params: {
@@ -225,15 +231,15 @@ export function formatPreScanSummaryAr(params: {
   const initialCost = safeCount * MAX_CREDITS_PER_COUNTRY;
   const balanceText = params.unlimited
     ? '∞ (غير محدود)'
-    : String(Math.round((Number(params.currentCredits) || 0) * 100) / 100);
-  return `اخترت ${safeCount} دول - إعلانات غير محدودة (50 إعلان بكل دفعة) - التكلفة الأولى ${initialCost} كريديت - رصيدك الحالي ${balanceText}`;
+    : (Math.round((Number(params.currentCredits) || 0) * 100) / 100).toFixed(2);
+  return `اخترت ${safeCount} دول - إعلانات غير محدودة (50 إعلان = 1.00 كريديت بخصم تناسبي حتى 0.02 حد أدنى) - الحد الأقصى الأولي ${initialCost} كريديت - رصيدك الحالي ${balanceText}`;
 }
 
 export function formatPostScanBreakdownAr(
   breakdown: ReadonlyArray<{ countryNameAr: string; adCount: number; creditsUsed: number }>
 ): string {
   return breakdown
-    .map((item) => `${item.countryNameAr}: ظهر ${item.adCount} إعلان - ${item.creditsUsed} كريديت`)
+    .map((item) => `${item.countryNameAr}: ظهر ${item.adCount} إعلان - ${item.creditsUsed.toFixed(2)} كريديت`)
     .join('، ');
 }
 
@@ -245,8 +251,9 @@ export function formatPostScanTotalAr(params: {
 }): string {
   const balanceText = params.unlimited
     ? '∞ (غير محدود)'
-    : String(Math.round((Number(params.newBalance) || 0) * 100) / 100);
-  return `الإجمالي: ظهر ${params.totalAds} إعلان - تم خصم ${params.totalCredits} كريديت - رصيدك الجديد ${balanceText}`;
+    : (Math.round((Number(params.newBalance) || 0) * 100) / 100).toFixed(2);
+  const totalDeductedText = (Math.round((Number(params.totalCredits) || 0) * 100) / 100).toFixed(2);
+  return `الإجمالي: ظهر ${params.totalAds} إعلان - تم خصم ${totalDeductedText} كريديت - رصيدك الجديد ${balanceText}`;
 }
 
 export function formatSaturationCreditLogAr(params: {

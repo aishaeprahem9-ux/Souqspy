@@ -4,6 +4,7 @@ import {
   REGION_LABELS,
   getGlobalCountriesGrouped,
   getGlobalCountry,
+  getLocalizedCountryName,
   type GlobalCountry,
 } from '../utils/globalCountries';
 import { getLocale } from '../utils/i18n';
@@ -28,7 +29,6 @@ export const GlobalCountrySelect: React.FC<GlobalCountrySelectProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const locale = getLocale(lang);
-  const isAr = lang === 'ar';
   const selected = useMemo(() => getGlobalCountry(value), [value]);
   const grouped = useMemo(() => getGlobalCountriesGrouped(), []);
 
@@ -57,11 +57,12 @@ export const GlobalCountrySelect: React.FC<GlobalCountrySelectProps> = ({
           (c) =>
             c.code.toLowerCase().includes(q) ||
             c.nameEn.toLowerCase().includes(q) ||
-            c.nameAr.includes(search.trim())
+            c.nameAr.includes(search.trim()) ||
+            getLocalizedCountryName(c, lang).toLowerCase().includes(q)
         ),
       }))
       .filter((g) => g.countries.length > 0);
-  }, [grouped, search]);
+  }, [grouped, search, lang]);
 
   const handlePick = (country: GlobalCountry) => {
     onChange(country.code);
@@ -80,7 +81,7 @@ export const GlobalCountrySelect: React.FC<GlobalCountrySelectProps> = ({
         <span className="flex items-center gap-2 min-w-0">
           <span className="text-base leading-none shrink-0">{selected.flag}</span>
           <span className="font-semibold text-slate-900 truncate">
-            {isAr ? selected.nameAr : selected.nameEn}
+            {getLocalizedCountryName(selected, lang)}
           </span>
           <span className="text-[11px] font-mono text-slate-500 shrink-0">{selected.code}</span>
         </span>
@@ -145,7 +146,7 @@ export const GlobalCountrySelect: React.FC<GlobalCountrySelectProps> = ({
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <span className="text-base leading-none shrink-0">{c.flag}</span>
-                            <span className="truncate">{isAr ? c.nameAr : c.nameEn}</span>
+                            <span className="truncate">{getLocalizedCountryName(c, lang)}</span>
                           </span>
                           <span className="font-mono text-[10px] text-slate-500 shrink-0">
                             {c.code}

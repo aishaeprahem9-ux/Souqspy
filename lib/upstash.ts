@@ -3,6 +3,7 @@ export const ADS_CACHE_TTL_MS = ADS_CACHE_TTL_SECONDS * 1000;
 
 export const ADS_BATCH_SIZE = 50 as const;
 export const ADS_PER_CREDIT = 50 as const;
+export const MIN_SEARCH_CREDIT_COST = 0.02 as const;
 export const MAX_ADS_PER_SEARCH = 5000; // Unlimited paginated ads (50 per batch)
 export const STARTER_DAILY_PAID_SEARCH_LIMIT = 5;
 export const AD_STUDIO_CREDIT_COST = 0.1;
@@ -35,7 +36,9 @@ export function calculateSearchCreditCost(
   if (!Number.isFinite(adsCount) || adsCount <= 0) {
     return 0;
   }
-  return Math.ceil(Math.floor(adsCount) / ADS_PER_CREDIT);
+  const wholeAds = Math.floor(adsCount);
+  if (wholeAds <= 0) return 0;
+  return Math.max(MIN_SEARCH_CREDIT_COST, roundCredits(wholeAds / ADS_PER_CREDIT));
 }
 
 export function calculateAiFeatureCreditCost(feature: string): number {
@@ -425,7 +428,7 @@ export async function checkCredits(params: CheckCreditsParams): Promise<CheckCre
       ? Math.max(0, requiredCredits)
       : deduct
         ? deductAmount
-        : 0.5
+        : MIN_SEARCH_CREDIT_COST
   );
 
   const seedCredits =

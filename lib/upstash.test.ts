@@ -182,8 +182,8 @@ test('coalesces 10 concurrent identical searches so Apify runs only once', async
   assert.equal(cachedRes.fromCache, true);
 });
 
-test('fair credit cost formula: cache=0, 0ads/fail=0, 1-15=0.5, 16-30=1, heavy AI=2', () => {
-  assert.equal(MAX_ADS_PER_SEARCH, 30);
+test('fair proportional credit cost formula: cache=0, 0ads/fail=0, 50=1.00, 25=0.50, 5=0.10, 1=0.02, 73=1.46', () => {
+  assert.equal(MAX_ADS_PER_SEARCH, 5000);
   assert.equal(HEAVY_AI_CREDIT_COST, 2);
   assert.equal(STARTER_DAILY_PAID_SEARCH_LIMIT, 5);
 
@@ -192,13 +192,11 @@ test('fair credit cost formula: cache=0, 0ads/fail=0, 1-15=0.5, 16-30=1, heavy A
   assert.equal(calculateSearchCreditCost(10, { failed: true }), 0);
   assert.equal(calculateSearchCreditCost(0), 0);
 
-  assert.equal(calculateSearchCreditCost(1), 0.5);
-  assert.equal(calculateSearchCreditCost(10), 0.5);
-  assert.equal(calculateSearchCreditCost(15), 0.5);
-
-  assert.equal(calculateSearchCreditCost(16), 1);
-  assert.equal(calculateSearchCreditCost(25), 1);
-  assert.equal(calculateSearchCreditCost(30), 1);
+  assert.equal(calculateSearchCreditCost(50), 1);
+  assert.equal(calculateSearchCreditCost(25), 0.5);
+  assert.equal(calculateSearchCreditCost(5), 0.1);
+  assert.equal(calculateSearchCreditCost(1), 0.02);
+  assert.equal(calculateSearchCreditCost(73), 1.46);
 
   assert.equal(calculateAiFeatureCreditCost('ai_ad_studio'), 0.1);
   assert.equal(calculateAiFeatureCreditCost('trend_predictor'), 2);
