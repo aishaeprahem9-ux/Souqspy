@@ -245,14 +245,16 @@ export function computeStoreTotals(store: MyStoreSnapshot): {
   };
 }
 
-export function getUserStoresStorageKey(uid: string): string {
-  return `souqspy_user_stores_${uid || 'anon'}`;
+export function getUserStoresStorageKey(uid: string): string | null {
+  const clean = typeof uid === 'string' ? uid.trim() : '';
+  return clean ? `souqspy_user_stores_${clean}` : null;
 }
 
 export function readStoresFromStorage(uid: string): MyStoreSnapshot[] {
   try {
-    if (typeof window === 'undefined') return [];
-    const raw = window.localStorage.getItem(getUserStoresStorageKey(uid));
+    const key = getUserStoresStorageKey(uid);
+    if (!key || typeof window === 'undefined') return [];
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -267,8 +269,9 @@ export function readStoresFromStorage(uid: string): MyStoreSnapshot[] {
 
 export function writeStoresToStorage(uid: string, stores: MyStoreSnapshot[]): void {
   try {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(getUserStoresStorageKey(uid), JSON.stringify(stores));
+    const key = getUserStoresStorageKey(uid);
+    if (!key || typeof window === 'undefined') return;
+    window.localStorage.setItem(key, JSON.stringify(stores));
   } catch {
     // ignore quota errors
   }

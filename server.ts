@@ -100,6 +100,10 @@ import {
   RECEIPT_REJECTED_MSG,
 } from './src/utils/paymentVerification.ts';
 import {
+  resolveActorFromVerifiedToken,
+  type VerifiedFirestoreUserDoc,
+} from './src/server/authIdentity.ts';
+import {
   CANONICAL_EGP_PRICES,
   computeUsdPriceFromEgp,
   type CurrencyCode,
@@ -202,16 +206,6 @@ async function verifyBearerUser(req: express.Request): Promise<{ uid: string; em
   } catch {
     return null;
   }
-}
-
-interface VerifiedFirestoreUserDoc {
-  user_id: string;
-  plan: PlanTier;
-  effectivePlan: PlanTier;
-  ai_credits: number;
-  ai_unlimited: boolean;
-  suspended: boolean;
-  last_receipt_hash: string;
 }
 
 async function fetchFirestoreUserDocWithToken(
@@ -512,7 +506,13 @@ async function startServer() {
     const currency = (typeof body.currency === 'string' ? body.currency : 'EGP') as CurrencyCode;
     const selectedMethod = body.selectedMethod || {};
     const userName = typeof body.userName === 'string' && body.userName.trim() ? body.userName.trim() : user.email;
-    const userId = typeof body.userId === 'string' && body.userId.trim() ? body.userId.trim() : '';
+    const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: isAdminEmail(user.email),
+    });
+    const userId = actor.userId;
 
     if (
       !receiptHash ||
@@ -635,8 +635,20 @@ async function startServer() {
       return res.status(400).json({ error: 'نص الرسالة مطلوب' });
     }
 
-    const metadata =
+    const verified = await verifyBearerUser(req);
+    const rawMeta =
       body.metadata && typeof body.metadata === 'object' ? (body.metadata as Record<string, unknown>) : {};
+    const {
+      uid: _ignoredUid,
+      user_id: _ignoredUserId,
+      userId: _ignoredUserIdCamel,
+      ownerId: _ignoredOwnerId,
+      ...restMeta
+    } = rawMeta;
+    const metadata: Record<string, unknown> = {
+      ...restMeta,
+      uid: verified ? verified.uid : null,
+    };
     const webhookRes = await dispatchOwnerWhatsappWebhook({
       type,
       message,
@@ -706,10 +718,16 @@ async function startServer() {
       }
 
       const resourceType: 'image' | 'video' = rawMime.startsWith('video/') ? 'video' : 'image';
-      const userIdQuery = String(req.query.userId || '').trim() || 'SOUQ-USER';
+      const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
+      const actor = resolveActorFromVerifiedToken({
+        tokenUser: user,
+        trustedDoc,
+        isAdmin: isAdminEmail(user.email),
+      });
+      const verifiedOwnerKey = actor.userId || user.uid;
       const now = new Date();
       const customPublicId =
-        subfolder === 'payments' ? buildPaymentReceiptPublicId(userIdQuery, now) : undefined;
+        subfolder === 'payments' ? buildPaymentReceiptPublicId(verifiedOwnerKey, now) : undefined;
 
       try {
         const uploaded = await uploadBufferToCloudinary({
@@ -745,24 +763,15 @@ async function startServer() {
 
     const adminBypass = isAdminEmail(user.email);
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    const queryUserId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
-    const queryPlanRaw = typeof req.query.plan === 'string' ? req.query.plan.trim().toUpperCase() : '';
-    const queryPlan: PlanTier =
-      queryPlanRaw === 'STARTER' || queryPlanRaw === 'PRO' || queryPlanRaw === 'AGENCY'
-        ? queryPlanRaw
-        : 'NONE';
-    const queryCredits = Number(req.query.aiCredits);
-    const queryUnlimited = req.query.aiUnlimited === 'true';
-
-    const effectiveUserId = trustedDoc?.user_id || queryUserId;
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : queryPlan;
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : Number.isFinite(queryCredits)
-          ? roundCredits(Math.max(0, queryCredits))
-          : undefined;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : queryUnlimited;
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    const effectiveUserId = actor.userId;
+    const effectivePlan = actor.plan;
+    const effectiveCredits = actor.fallbackCredits;
+    const effectiveUnlimited = actor.aiUnlimited;
 
     try {
       const [creditStatus, dailyPaidSearches] = await Promise.all([
@@ -801,8 +810,12 @@ async function startServer() {
       return res.status(401).json({ error: 'يرجى تسجيل الدخول بحساب Google أولاً' });
     }
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    const queryUserId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
-    const effectiveUserId = trustedDoc?.user_id || queryUserId || user.uid;
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: isAdminEmail(user.email),
+    });
+    const effectiveUserId = actor.userId;
     const rawLimit = Number(req.query.limit);
     const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.floor(rawLimit))) : 30;
     try {
@@ -897,25 +910,22 @@ async function startServer() {
     }
 
     const adminBypass = isAdminEmail(user.email);
-    const { feature, systemPrompt, userPrompt, dialect, plan, aiCredits, aiUnlimited, userId } = req.body || {};
+    const { feature, systemPrompt, userPrompt, dialect } = req.body || {};
 
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return res.status(403).json({ error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب' });
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY' ? bodyPlanRaw : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId = trustedDoc?.user_id || (typeof userId === 'string' ? userId : undefined);
+    const effectivePlan = actor.plan;
+    const effectiveUnlimited = actor.aiUnlimited;
+    const effectiveCredits = actor.fallbackCredits;
+    const effectiveUserId = actor.userId;
 
     if (!adminBypass) {
       if (!effectivePlan || effectivePlan === 'NONE') {
@@ -1063,14 +1073,15 @@ async function startServer() {
       dialectOverride,
       keyBenefit,
       targetAudience,
-      plan,
-      aiCredits,
-      aiUnlimited,
-      userId,
     } = req.body || {};
 
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return res.status(403).json({
         error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب',
         noCreditDeductedNotice: 'فشل التوليد، لم يتم خصم أي كريديت',
@@ -1078,18 +1089,10 @@ async function startServer() {
       });
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY' ? bodyPlanRaw : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId = trustedDoc?.user_id || (typeof userId === 'string' ? userId : undefined);
+    const effectivePlan = actor.plan;
+    const effectiveUnlimited = actor.aiUnlimited;
+    const effectiveCredits = actor.fallbackCredits;
+    const effectiveUserId = actor.userId;
 
     if (!adminBypass && (!effectivePlan || effectivePlan === 'NONE')) {
       return res.status(403).json({
@@ -1145,10 +1148,15 @@ async function startServer() {
     }
 
     const adminBypass = isAdminEmail(user.email);
-    const { country, ads: rawClientAds, plan, aiCredits, aiUnlimited, userId } = req.body || {};
+    const { country, ads: rawClientAds } = req.body || {};
 
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return res.status(403).json({
         ok: false,
         error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب',
@@ -1156,20 +1164,10 @@ async function startServer() {
       });
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY'
-        ? bodyPlanRaw
-        : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId = trustedDoc?.user_id || (typeof userId === 'string' ? userId : undefined);
+    const effectivePlan = actor.plan;
+    const effectiveUnlimited = actor.aiUnlimited;
+    const effectiveCredits = actor.fallbackCredits;
+    const effectiveUserId = actor.userId;
 
     if (!adminBypass && (!effectivePlan || effectivePlan === 'NONE')) {
       return res.status(403).json({
@@ -1188,10 +1186,11 @@ async function startServer() {
         projectId,
         databaseId,
         bearerToken: user.token,
+        uid: user.uid,
         country: selectedCountry,
         limit: 500,
       }),
-      Promise.resolve(sanitizeIncomingClientAds(rawClientAds)),
+      Promise.resolve(sanitizeIncomingClientAds(rawClientAds, user.uid)),
     ]);
 
     const outcome = await runRealTrendForecast({
@@ -1230,26 +1229,23 @@ async function startServer() {
     }
 
     const adminBypass = isAdminEmail(user.email);
-    const { query, country, platform, category, dialect, synonyms, limit, plan, userId, aiCredits, aiUnlimited } =
+    const { query, country, platform, category, dialect, synonyms, limit } =
       req.body || {};
 
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return res.status(403).json({ error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب' });
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY' ? bodyPlanRaw : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId = trustedDoc?.user_id || (typeof userId === 'string' ? userId : '');
+    const effectivePlan = actor.plan;
+    const effectiveUnlimited = actor.aiUnlimited;
+    const effectiveCredits = actor.fallbackCredits;
+    const effectiveUserId = actor.userId;
 
     if (!adminBypass && (!effectivePlan || effectivePlan === 'NONE')) {
       return res.status(403).json({ error: 'اشترك عبر واتساب عشان تشوف الإعلانات' });
@@ -1627,48 +1623,37 @@ async function startServer() {
   });
 
   async function resolveSaturationActor(
-    req: express.Request,
+    _req: express.Request,
     user: { uid: string; email: string; token: string }
   ): Promise<
     | { ok: false; status: number; error: string }
     | { ok: true; actor: SaturationActorIdentity }
   > {
     const adminBypass = isAdminEmail(user.email);
-    const { plan, userId, aiCredits, aiUnlimited } = req.body || {};
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return { ok: false, status: 403, error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب' };
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY'
-        ? bodyPlanRaw
-        : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId = trustedDoc?.user_id || (typeof userId === 'string' && userId.trim() ? userId.trim() : user.uid);
-
-    if (!adminBypass && (!effectivePlan || effectivePlan === 'NONE')) {
+    if (!adminBypass && (!actor.plan || actor.plan === 'NONE')) {
       return { ok: false, status: 403, error: 'اشترك عبر واتساب عشان تشوف الإعلانات' };
     }
 
     return {
       ok: true,
       actor: {
-        uid: user.uid,
-        email: user.email,
-        userId: effectiveUserId,
-        plan: effectivePlan,
-        aiUnlimited: effectiveUnlimited,
-        isAdmin: adminBypass,
-        fallbackCredits: effectiveCredits,
+        uid: actor.uid,
+        email: actor.email,
+        userId: actor.userId,
+        plan: actor.plan,
+        aiUnlimited: actor.aiUnlimited,
+        isAdmin: actor.isAdmin,
+        fallbackCredits: actor.fallbackCredits,
       },
     };
   }
@@ -1810,49 +1795,37 @@ async function startServer() {
   });
 
   async function resolveCompetitorActor(
-    req: express.Request,
+    _req: express.Request,
     user: { uid: string; email: string; token: string }
   ): Promise<
     | { ok: false; status: number; error: string }
     | { ok: true; actor: CompetitorActorContext }
   > {
     const adminBypass = isAdminEmail(user.email);
-    const { plan, userId, aiCredits, aiUnlimited } = req.body || {};
     const trustedDoc = await fetchFirestoreUserDocWithToken(user.uid, user.token);
-    if (!adminBypass && trustedDoc?.suspended) {
+    const actor = resolveActorFromVerifiedToken({
+      tokenUser: user,
+      trustedDoc,
+      isAdmin: adminBypass,
+    });
+    if (!adminBypass && actor.suspended) {
       return { ok: false, status: 403, error: 'تم إيقاف حسابك من الإدارة، تواصل معنا عبر واتساب' };
     }
 
-    const bodyPlanRaw = typeof plan === 'string' ? plan.trim().toUpperCase() : 'NONE';
-    const bodyPlan: PlanTier =
-      bodyPlanRaw === 'STARTER' || bodyPlanRaw === 'PRO' || bodyPlanRaw === 'AGENCY'
-        ? bodyPlanRaw
-        : 'NONE';
-    const effectivePlan: PlanTier = trustedDoc ? trustedDoc.effectivePlan : bodyPlan;
-    const effectiveUnlimited = trustedDoc ? trustedDoc.ai_unlimited : Boolean(aiUnlimited);
-    const effectiveCredits =
-      trustedDoc !== null
-        ? trustedDoc.ai_credits
-        : typeof aiCredits === 'number'
-          ? roundCredits(Math.max(0, aiCredits))
-          : undefined;
-    const effectiveUserId =
-      trustedDoc?.user_id || (typeof userId === 'string' && userId.trim() ? userId.trim() : user.uid);
-
-    if (!adminBypass && (!effectivePlan || effectivePlan === 'NONE')) {
+    if (!adminBypass && (!actor.plan || actor.plan === 'NONE')) {
       return { ok: false, status: 403, error: 'اشترك عبر واتساب عشان تتابع المنافسين' };
     }
 
     return {
       ok: true,
       actor: {
-        uid: user.uid,
-        email: user.email,
-        userId: effectiveUserId,
-        plan: effectivePlan,
-        aiUnlimited: effectiveUnlimited,
-        isAdmin: adminBypass,
-        fallbackCredits: effectiveCredits,
+        uid: actor.uid,
+        email: actor.email,
+        userId: actor.userId,
+        plan: actor.plan,
+        aiUnlimited: actor.aiUnlimited,
+        isAdmin: actor.isAdmin,
+        fallbackCredits: actor.fallbackCredits,
       },
     };
   }

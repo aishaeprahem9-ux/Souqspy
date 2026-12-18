@@ -3,9 +3,11 @@ import { Bookmark, ExternalLink, Eye, TrendingDown, TrendingUp } from 'lucide-re
 import {
   convertDisplayAmount,
   getGlobalCountry,
+  getLocalizedCountryName,
   type DisplayCurrency,
 } from '../utils/globalCountries';
 import { getLocale } from '../utils/i18n';
+import { createT, getCategoryLabel } from '../utils/translations';
 import {
   computeExactDaysRunning,
   resolveAdEffectiveCod,
@@ -38,7 +40,7 @@ export const AdCard: React.FC<AdCardProps> = ({
   isFollowed = false,
   onUpdatePrice,
 }) => {
-  const isRtl = lang === 'ar';
+  const tr = createT(lang);
   const locale = getLocale(lang);
   const country = getGlobalCountry(ad.country);
   const effectivePrice = resolveAdEffectivePrice(ad);
@@ -62,6 +64,10 @@ export const AdCard: React.FC<AdCardProps> = ({
   const [loggedPrice, setLoggedPrice] = useState<number | null>(null);
 
   const isSaved = isFavorite || savedLocal;
+  const displayAdText =
+    !ad.ad_text || ad.ad_text.trim() === 'إعلان بدون نص وصفي'
+      ? tr('adCard.noDescription')
+      : ad.ad_text;
 
   return (
     <article className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between">
@@ -71,12 +77,12 @@ export const AdCard: React.FC<AdCardProps> = ({
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-slate-900 truncate">{ad.advertiser_name}</h3>
             <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
-              <span>{country.flag} {isRtl ? country.nameAr : country.nameEn}</span>
+              <span>{country.flag} {getLocalizedCountryName(country, lang)}</span>
               <span aria-hidden="true">·</span>
               <span>{ad.platform}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums font-semibold text-emerald-700">
-                {effectiveDays} {isRtl ? 'يوم تشغيل' : 'days'}
+                {tr('adCard.daysRunning', { count: effectiveDays })}
               </span>
               {relevanceConfidence != null && (
                 <>
@@ -85,7 +91,7 @@ export const AdCard: React.FC<AdCardProps> = ({
                     data-testid="ad-relevance-badge"
                     className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 text-[10px]"
                   >
-                    {isRtl ? `مطابق ${relevanceConfidence}%` : `Match ${relevanceConfidence}%`}
+                    {tr('adCard.matchPct', { pct: relevanceConfidence })}
                   </span>
                 </>
               )}
@@ -95,7 +101,7 @@ export const AdCard: React.FC<AdCardProps> = ({
             href={ad.ad_library_url}
             target="_blank"
             rel="noreferrer"
-            aria-label={isRtl ? 'عرض الإعلان الأصلي' : 'Open Original Ad'}
+            aria-label={tr('adCard.openOriginalAd')}
             className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-50 shrink-0"
           >
             <ExternalLink className="w-4 h-4" />
@@ -127,13 +133,13 @@ export const AdCard: React.FC<AdCardProps> = ({
 
         {/* Ad Copy & Real Price Tracking */}
         <div className="p-4 space-y-3">
-          <p className="text-sm text-slate-700 leading-relaxed line-clamp-3">{ad.ad_text}</p>
+          <p className="text-sm text-slate-700 leading-relaxed line-clamp-3">{displayAdText}</p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-2 border-t border-slate-100">
             <div>
-              <span>{ad.category || 'COD'}</span>
+              <span>{ad.category ? getCategoryLabel(lang, ad.category) : 'COD'}</span>
               <span className="mx-1.5" aria-hidden="true">·</span>
-              <span>{effectiveCod ? (isRtl ? 'يدعم COD' : 'COD Yes') : (isRtl ? 'دفع مسبق/غير محدد' : 'Standard')}</span>
+              <span>{effectiveCod ? tr('adCard.codYes') : tr('adCard.codStandard')}</span>
             </div>
 
             {shownPrice != null && (
@@ -150,9 +156,10 @@ export const AdCard: React.FC<AdCardProps> = ({
             <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
               <TrendingDown className="w-3.5 h-3.5" />
               <span>
-                {isRtl
-                  ? `نزل السعر من ${ad.previous_price} لـ ${effectivePrice}`
-                  : `Price dropped from ${ad.previous_price} to ${effectivePrice}`}
+                {tr('search.priceDroppedNotice', {
+                  prev: ad.previous_price,
+                  curr: effectivePrice,
+                })}
               </span>
             </div>
           )}
@@ -214,7 +221,7 @@ export const AdCard: React.FC<AdCardProps> = ({
                   type="number"
                   value={newPriceInput}
                   onChange={(e) => setNewPriceInput(e.target.value)}
-                  placeholder={isRtl ? 'السعر الجديد' : 'New price'}
+                  placeholder={tr('adCard.newPrice')}
                   className="w-full h-10 px-2.5 text-xs font-mono bg-white border-[1.5px] border-[#16A34A] rounded-lg text-slate-900"
                 />
                 <button
@@ -229,7 +236,7 @@ export const AdCard: React.FC<AdCardProps> = ({
                   }}
                   className="h-10 px-3.5 text-xs font-bold bg-[#16A34A] border border-[#15803D] text-white rounded-lg hover:bg-[#15803D] shrink-0"
                 >
-                  {locale.common.save}
+                  {tr('common.save')}
                 </button>
               </div>
             ) : loggedPrice !== null ? (
@@ -267,7 +274,7 @@ export const AdCard: React.FC<AdCardProps> = ({
             onClick={() => onMarkIrrelevant(ad)}
             className="w-full py-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
           >
-            {isRtl ? 'غير مرتبط' : 'Not Relevant'}
+            {tr('adCard.notRelevant')}
           </button>
         )}
       </div>

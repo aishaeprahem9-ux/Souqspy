@@ -188,9 +188,11 @@ service cloud.firestore {
     }
 
     function isValidSupportTicket(data) {
-      return data.keys().hasAll(['uid', 'user_id', 'user_name', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'user_id', 'user_name', 'user_gmail', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'user_id', 'user_name', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'user_id', 'user_name', 'user_gmail', 'plan', 'message', 'escalated_to_owner', 'owner_whatsapp', 'created_at_iso', 'created_at']) &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.user_id is string && data.user_id.size() >= 1 && data.user_id.size() <= 32 &&
         data.user_name is string && data.user_name.size() >= 1 && data.user_name.size() <= 120 &&
         (!('user_gmail' in data) || (data.user_gmail is string && data.user_gmail.size() <= 200)) &&
@@ -202,15 +204,17 @@ service cloud.firestore {
     }
 
     function isValidPaymentManual(data) {
-      return data.keys().hasAll(['uid', 'gmail', 'plan', 'amount', 'currency', 'method', 'screenshot_url', 'status', 'created_at']) &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'gmail', 'plan', 'amount', 'currency', 'method', 'screenshot_url', 'status', 'created_at']) &&
         data.keys().hasOnly([
-          'uid', 'user_id', 'user_name', 'gmail', 'plan', 'amount', 'currency',
+          'uid', 'userId', 'ownerId', 'user_id', 'user_name', 'gmail', 'plan', 'amount', 'currency',
           'method', 'method_id', 'wallet_snapshot', 'network_snapshot',
           'cloudinary_url', 'public_id', 'uploaded_at',
           'screenshot_url', 'receipt_hash', 'transfer_time', 'tx_reference',
           'ai_verified', 'ai_reason', 'status', 'notes', 'created_at', 'updated_at'
         ]) &&
         data.uid is string && data.uid.size() <= 128 &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         (!('user_id' in data) || (data.user_id is string && data.user_id.size() <= 32)) &&
         (!('user_name' in data) || (data.user_name is string && data.user_name.size() <= 120)) &&
         data.gmail is string && data.gmail.size() <= 200 &&
@@ -236,12 +240,12 @@ service cloud.firestore {
     }
 
     function isValidAd(data) {
-      return data.keys().hasAll(['advertiser_name', 'ad_text', 'country', 'platform', 'start_date', 'days_running', 'ad_library_url', 'fetched_by', 'created_at']) &&
+      return data.keys().hasAll(['advertiser_name', 'ad_text', 'country', 'platform', 'start_date', 'days_running', 'ad_library_url', 'fetched_by', 'userId', 'ownerId', 'created_at']) &&
         data.keys().hasOnly([
           'advertiser_name', 'ad_text', 'media_url', 'media_type', 'country', 'platform',
           'start_date', 'days_running', 'ad_library_url', 'price', 'previous_price',
           'currency', 'cod_detected', 'category', 'dialect', 'video_type',
-          'is_top10', 'top10_region', 'source', 'fetched_by', 'created_at'
+          'is_top10', 'top10_region', 'source', 'fetched_by', 'userId', 'ownerId', 'created_at'
         ]) &&
         data.advertiser_name is string && data.advertiser_name.size() >= 1 && data.advertiser_name.size() <= 200 &&
         data.ad_text is string && data.ad_text.size() <= 5000 &&
@@ -262,43 +266,108 @@ service cloud.firestore {
         (!('is_top10' in data) || data.is_top10 is bool) &&
         (!('top10_region' in data) || (data.top10_region is string && data.top10_region.size() <= 32)) &&
         (!('source' in data) || data.source in ['proxy', 'apify']) &&
-        data.fetched_by is string && data.fetched_by.size() <= 128;
+        data.fetched_by is string && data.fetched_by.size() <= 128 &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid;
     }
 
     function isValidFavorite(data) {
-      return data.keys().hasAll(['uid', 'collection_name', 'ad_id', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'collection_name', 'ad_id', 'advertiser_name', 'ad_text', 'media_url', 'country', 'ad_library_url', 'is_shared', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'collection_name', 'ad_id', 'created_at']) &&
+        data.keys().hasOnly([
+          'uid', 'userId', 'ownerId', 'collection_name', 'ad_id',
+          'advertiser_name', 'ad_text', 'media_url', 'country', 'ad_library_url', 'is_shared', 'created_at'
+        ]) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.collection_name is string && data.collection_name.size() >= 1 && data.collection_name.size() <= 100 &&
         data.ad_id is string && data.ad_id.size() >= 1 && data.ad_id.size() <= 128 &&
         (!('advertiser_name' in data) || (data.advertiser_name is string && data.advertiser_name.size() <= 200)) &&
-        (!('ad_text' in data) || (data.ad_text is string && data.ad_text.size() <= 2000)) &&
+        (!('ad_text' in data) || (data.ad_text is string && data.ad_text.size() <= 5000)) &&
         (!('media_url' in data) || data.media_url == null || (data.media_url is string && data.media_url.size() <= 1200 && data.media_url.matches('^https://.*'))) &&
         (!('country' in data) || (data.country is string && data.country.size() <= 10)) &&
         (!('ad_library_url' in data) || (data.ad_library_url is string && data.ad_library_url.size() <= 1000)) &&
         (!('is_shared' in data) || data.is_shared is bool);
     }
 
+    function isValidSavedAd(data) {
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'collection_name', 'ad_id', 'created_at']) &&
+        data.keys().hasOnly([
+          'uid', 'userId', 'ownerId', 'collection_name', 'ad_id',
+          'advertiser_name', 'ad_text', 'media_url', 'media_type', 'country', 'platform',
+          'ad_library_url', 'price', 'currency', 'is_shared', 'created_at'
+        ]) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.collection_name is string && data.collection_name.size() >= 1 && data.collection_name.size() <= 100 &&
+        data.ad_id is string && data.ad_id.size() >= 1 && data.ad_id.size() <= 128 &&
+        (!('advertiser_name' in data) || (data.advertiser_name is string && data.advertiser_name.size() <= 200)) &&
+        (!('ad_text' in data) || (data.ad_text is string && data.ad_text.size() <= 5000)) &&
+        (!('media_url' in data) || data.media_url == null || (data.media_url is string && data.media_url.size() <= 1200 && data.media_url.matches('^https://.*'))) &&
+        (!('media_type' in data) || data.media_type in ['image', 'video']) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 10)) &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 40)) &&
+        (!('ad_library_url' in data) || (data.ad_library_url is string && data.ad_library_url.size() <= 1000)) &&
+        (!('price' in data) || data.price == null || data.price is number) &&
+        (!('currency' in data) || (data.currency is string && data.currency.size() <= 10)) &&
+        (!('is_shared' in data) || data.is_shared is bool);
+    }
+
     function isValidCollection(data) {
-      return data.keys().hasAll(['uid', 'name', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'name', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'name', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'name', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100;
     }
 
+    function isValidSavedSearch(data) {
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'query', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'title', 'query', 'country', 'platform', 'category', 'dialect', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 120)) &&
+        data.query is string && data.query.size() >= 1 && data.query.size() <= 120 &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 10 &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 40)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 64)) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 40));
+    }
+
+    function isValidSearchHistory(data) {
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'query', 'country', 'results_count', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'query', 'country', 'platform', 'category', 'dialect', 'results_count', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.query is string && data.query.size() >= 1 && data.query.size() <= 120 &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 10 &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 40)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 64)) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 40)) &&
+        data.results_count is number && data.results_count >= 0;
+    }
+
     function isValidFollowedCompetitor(data) {
-      return data.keys().hasAll(['uid', 'competitor_name', 'country', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'competitor_name', 'country', 'platform', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'competitor_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'competitor_name', 'country', 'platform', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.competitor_name is string && data.competitor_name.size() >= 1 && data.competitor_name.size() <= 200 &&
         data.country is string && data.country.size() <= 10 &&
         (!('platform' in data) || (data.platform is string && data.platform.size() <= 40));
     }
 
     function isValidAlert(data) {
-      return data.keys().hasAll(['uid', 'competitor_name', 'country', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'competitor_name', 'country', 'last_ad_count', 'new_ads_found', 'created_at', 'updated_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'competitor_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'competitor_name', 'country', 'last_ad_count', 'new_ads_found', 'created_at', 'updated_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.competitor_name is string && data.competitor_name.size() >= 1 && data.competitor_name.size() <= 200 &&
         data.country is string && data.country.size() <= 10 &&
         (!('last_ad_count' in data) || data.last_ad_count is number) &&
@@ -306,12 +375,14 @@ service cloud.firestore {
     }
 
     function isValidAIUsage(data) {
-      return data.keys().hasAll(['uid', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'dialect', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'user_gmail', 'feature', 'ai_used', 'tokens', 'cost', 'status', 'dialect', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.user_gmail is string && data.user_gmail.size() <= 200 &&
         data.feature is string && data.feature.size() <= 100 &&
-        data.ai_used in ['gemini-3-8-flash', 'deepseek-v4-1-flash-1017', 'gpt-6-luna', 'ergo-1-0', 'failed'] &&
+        data.ai_used is string && data.ai_used.size() >= 1 && data.ai_used.size() <= 64 &&
         data.tokens is number && data.tokens >= 0 &&
         data.cost is number && data.cost >= 0 &&
         data.status in ['success', 'fallback', 'error'] &&
@@ -319,18 +390,22 @@ service cloud.firestore {
     }
 
     function isValidConnectedAccount(data) {
-      return data.keys().hasAll(['uid', 'platform', 'account_name', 'country', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'platform', 'account_name', 'country', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'platform', 'account_name', 'country', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'platform', 'account_name', 'country', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.platform is string && data.platform.size() <= 40 &&
         data.account_name is string && data.account_name.size() >= 1 && data.account_name.size() <= 200 &&
         data.country is string && data.country.size() <= 10;
     }
 
     function isValidLandingPage(data) {
-      return data.keys().hasAll(['uid', 'title', 'product_name', 'price', 'currency', 'headline', 'published', 'created_at']) &&
-        data.keys().hasOnly(['uid', 'title', 'product_name', 'price', 'currency', 'dialect', 'headline', 'subheadline', 'benefits', 'cta_text', 'template', 'image_url', 'published', 'orders_count', 'created_at']) &&
-        data.uid is string && data.uid.size() <= 128 &&
+      return data.keys().hasAll(['uid', 'userId', 'ownerId', 'title', 'product_name', 'price', 'currency', 'headline', 'published', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'userId', 'ownerId', 'title', 'product_name', 'price', 'currency', 'dialect', 'headline', 'subheadline', 'benefits', 'cta_text', 'template', 'image_url', 'published', 'orders_count', 'created_at']) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.product_name is string && data.product_name.size() >= 1 && data.product_name.size() <= 200 &&
         data.price is number && data.price >= 0 &&
@@ -438,13 +513,15 @@ service cloud.firestore {
     }
 
     match /support_tickets/{ticketId} {
-      allow get: if isAdmin() || (isValidId(ticketId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(ticketId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(ticketId) &&
         isSignedIn() &&
         isValidSupportTicket(incoming()) &&
         incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
         incoming().created_at == request.time
       );
       allow update, delete: if isAdmin();
@@ -469,32 +546,36 @@ service cloud.firestore {
     }
 
     match /subscriptions/{subId} {
-      allow get: if isAdmin() || (isValidId(subId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(subId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(subId) &&
         isSignedIn() &&
-        incoming().keys().hasAll(['uid', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'created_at']) &&
-        incoming().keys().hasOnly(['uid', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'note', 'created_at']) &&
+        incoming().keys().hasAll(['uid', 'userId', 'ownerId', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'created_at']) &&
+        incoming().keys().hasOnly(['uid', 'userId', 'ownerId', 'gmail', 'plan', 'amount', 'currency', 'duration_days', 'starts_at', 'expires_at', 'status', 'payment_id', 'note', 'created_at']) &&
         incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
         incoming().gmail.lower() == request.auth.token.email.lower() &&
         incoming().plan in ['STARTER', 'PRO', 'AGENCY'] &&
         incoming().status == 'active' &&
         incoming().created_at == request.time &&
         isValidId(incoming().payment_id) &&
         existsAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)) &&
-        getAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)).data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)).data.userId == request.auth.uid &&
         getAfter(/databases/$(database)/documents/payments_manual/$(incoming().payment_id)).data.status == 'approved'
       );
       allow update, delete: if isAdmin();
     }
 
     match /payments_manual/{paymentId} {
-      allow get: if isAdmin() || (isValidId(paymentId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(paymentId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(paymentId) && isSignedIn() && isValidPaymentManual(incoming()) &&
         incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
         incoming().gmail.lower() == request.auth.token.email.lower() &&
         incoming().created_at == request.time &&
         'cloudinary_url' in incoming() &&
@@ -521,10 +602,12 @@ service cloud.firestore {
     }
 
     match /ads/{adId} {
-      allow get: if isAdmin() || (isValidId(adId) && isPaidUser());
-      allow list: if isAdmin() || isPaidUser();
+      allow get: if isAdmin() || (isValidId(adId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(adId) && isPaidUser() && isValidAd(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
         incoming().fetched_by == request.auth.uid &&
         incoming().created_at == request.time &&
         (!('is_top10' in incoming()) || incoming().is_top10 == false)
@@ -532,68 +615,176 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         isValidId(adId) && isValidAd(incoming()) &&
         isPaidUser() &&
+        existing().userId == request.auth.uid &&
         existing().fetched_by == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
         incoming().fetched_by == existing().fetched_by &&
         incoming().created_at == existing().created_at &&
         incoming().diff(existing()).affectedKeys().hasOnly(['price', 'previous_price'])
       );
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (isValidId(adId) && isSignedIn() && existing().userId == request.auth.uid);
     }
 
     match /favorites/{favId} {
-      allow get: if isAdmin() || (isValidId(favId) && (existing().is_shared == true || (isSignedIn() && existing().uid == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(favId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(favId) && isPaidUser() && isValidFavorite(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(favId) && isPaidUser() && isValidFavorite(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(favId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(favId) && isPaidUser() && existing().userId == request.auth.uid);
+    }
+
+    match /saved_ads/{savedAdId} {
+      allow get: if isAdmin() || (isValidId(savedAdId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(savedAdId) && isPaidUser() && isValidSavedAd(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(savedAdId) && isPaidUser() && isValidSavedAd(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(savedAdId) && isPaidUser() && existing().userId == request.auth.uid);
     }
 
     match /collections/{collectionId} {
-      allow get: if isAdmin() || (isValidId(collectionId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(collectionId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(collectionId) && isPaidUser() && isValidCollection(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(collectionId) && isPaidUser() && isValidCollection(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(collectionId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(collectionId) && isPaidUser() && existing().userId == request.auth.uid);
+    }
+
+    match /favorite_groups/{groupId} {
+      allow get: if isAdmin() || (isValidId(groupId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(groupId) && isPaidUser() && isValidCollection(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(groupId) && isPaidUser() && isValidCollection(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(groupId) && isPaidUser() && existing().userId == request.auth.uid);
+    }
+
+    match /saved_searches/{searchId} {
+      allow get: if isAdmin() || (isValidId(searchId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(searchId) && isPaidUser() && isValidSavedSearch(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
+      );
+      allow update: if isAdmin() || (
+        isValidId(searchId) && isPaidUser() && isValidSavedSearch(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
+      );
+      allow delete: if isAdmin() || (isValidId(searchId) && isPaidUser() && existing().userId == request.auth.uid);
+    }
+
+    match /search_history/{historyId} {
+      allow get: if isAdmin() || (isValidId(historyId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isValidId(historyId) && isPaidUser() && isValidSearchHistory(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
+      );
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isValidId(historyId) && isPaidUser() && existing().userId == request.auth.uid);
     }
 
     match /followed_competitors/{competitorId} {
-      allow get: if isAdmin() || (isValidId(competitorId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(competitorId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(competitorId) && isPaidUser() && isValidFollowedCompetitor(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(competitorId) && isPaidUser() && isValidFollowedCompetitor(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(competitorId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(competitorId) && isPaidUser() && existing().userId == request.auth.uid);
     }
 
     match /alerts/{alertId} {
-      allow get: if isAdmin() || (isValidId(alertId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(alertId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(alertId) && isPaidUser() && isValidAlert(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(alertId) && isPaidUser() && isValidAlert(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(alertId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(alertId) && isPaidUser() && existing().userId == request.auth.uid);
     }
 
     match /discount_codes/{codeId} {
@@ -607,44 +798,61 @@ service cloud.firestore {
     }
 
     match /ai_usage/{usageId} {
-      allow get: if isAdmin() || (isValidId(usageId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(usageId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(usageId) && isPaidUser() && isValidAIUsage(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update, delete: if isAdmin();
     }
 
     match /connected_accounts/{accountId} {
-      allow get: if isAdmin() || (isValidId(accountId) && isSignedIn() && existing().uid == request.auth.uid);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(accountId) && isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(accountId) && isPaidUser() && isValidConnectedAccount(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(accountId) && isPaidUser() && isValidConnectedAccount(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(accountId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(accountId) && isPaidUser() && existing().userId == request.auth.uid);
     }
 
     match /landing_pages/{pageId} {
-      allow get: if isAdmin() || (isValidId(pageId) && (existing().published == true || (isSignedIn() && existing().uid == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isAdmin() || (isValidId(pageId) && (existing().published == true || (isSignedIn() && existing().userId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin() || (
         isValidId(pageId) && isPaidUser() && isValidLandingPage(incoming()) &&
-        incoming().uid == request.auth.uid && incoming().created_at == request.time
+        incoming().uid == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().created_at == request.time
       );
       allow update: if isAdmin() || (
         isValidId(pageId) && isPaidUser() && isValidLandingPage(incoming()) &&
-        existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().created_at == existing().created_at
+        existing().userId == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().userId == existing().userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().created_at == existing().created_at
       );
-      allow delete: if isAdmin() || (isValidId(pageId) && isPaidUser() && existing().uid == request.auth.uid);
+      allow delete: if isAdmin() || (isValidId(pageId) && isPaidUser() && existing().userId == request.auth.uid);
 
       match /orders/{orderId} {
-        allow get, list: if isAdmin() || (isPaidUser() && get(/databases/$(database)/documents/landing_pages/$(pageId)).data.uid == request.auth.uid);
+        allow get, list: if isAdmin() || (isPaidUser() && get(/databases/$(database)/documents/landing_pages/$(pageId)).data.userId == request.auth.uid);
         allow create: if isAdmin() || (
           isValidId(pageId) && isValidId(orderId) &&
           exists(/databases/$(database)/documents/landing_pages/$(pageId)) &&

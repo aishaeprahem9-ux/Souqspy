@@ -3,6 +3,7 @@ import { MessageSquare, Send, X, ExternalLink, Headphones } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { notifyOwnerWhatsApp } from '../services/apiClient';
+import { stampOwnerFields } from '../utils/tenantIsolation';
 import { OWNER_WHATSAPP_INTL } from '../utils/paymentVerification';
 import { generateSupportBotReply } from '../utils/supportBot';
 import { getSupportChatUiCopy } from '../utils/supportChatI18n';
@@ -94,18 +95,23 @@ export const SupportChatbot: React.FC<SupportChatbotProps> = ({
       if (result.escalateToOwner) {
         if (user && auth.currentUser && auth.currentUser.uid === user.uid) {
           try {
-            await addDoc(collection(db, 'support_tickets'), {
-              uid: user.uid,
-              user_id: (user.user_id || 'SOUQ-USER').slice(0, 32),
-              user_name: (user.name || 'User').slice(0, 120),
-              ...(user.gmail ? { user_gmail: user.gmail.slice(0, 200) } : {}),
-              plan: (user.plan || 'NONE').slice(0, 20),
-              message: trimmed.slice(0, 1000),
-              escalated_to_owner: true,
-              owner_whatsapp: OWNER_WHATSAPP_INTL,
-              created_at_iso: nowIso,
-              created_at: serverTimestamp(),
-            });
+            await addDoc(
+              collection(db, 'support_tickets'),
+              stampOwnerFields(
+                {
+                  user_id: (user.user_id || 'SOUQ-USER').slice(0, 32),
+                  user_name: (user.name || 'User').slice(0, 120),
+                  ...(user.gmail ? { user_gmail: user.gmail.slice(0, 200) } : {}),
+                  plan: (user.plan || 'NONE').slice(0, 20),
+                  message: trimmed.slice(0, 1000),
+                  escalated_to_owner: true,
+                  owner_whatsapp: OWNER_WHATSAPP_INTL,
+                  created_at_iso: nowIso,
+                  created_at: serverTimestamp(),
+                },
+                user.uid
+              )
+            );
           } catch {
             // Non-blocking: WhatsApp alert still executes
           }

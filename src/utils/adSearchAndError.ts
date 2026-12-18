@@ -1,8 +1,17 @@
-import type { RealAdDoc } from '../types';
+import type { Language, RealAdDoc } from '../types';
+import { getCategoryLabel, getDialectLabel, getVideoFormatLabel, t } from './translations';
 
 export const FRIENDLY_LOAD_ERROR_AR = 'في مشكلة في تحميل النتائج، جرب تاني';
 export const EMPTY_NO_RESULTS_AR = 'لا توجد نتائج مطابقة لهذا البحث حالياً، جرب كلمة مفتاحية أوسع';
 export const EMPTY_NO_RESULTS_EN = 'No matching results found for this search right now, try a broader keyword.';
+
+export function getFriendlyLoadError(lang: Language | string): string {
+  return t(lang, 'error.loadError');
+}
+
+export function getEmptyNoResults(lang: Language | string): string {
+  return t(lang, 'error.noResults');
+}
 
 const ARABIC_TO_ASCII_DIGITS: Record<string, string> = {
   '٠': '0',
@@ -740,8 +749,41 @@ export function diagnoseHiddenFilters(ads: RealAdDoc[], options: AdFilterOptions
   };
 }
 
+export function getBlockerLabel(
+  blocker: FilterDiagnosticBlocker,
+  options: Pick<AdFilterOptions, 'minPrice' | 'maxPrice' | 'categoryFilter' | 'platformFilter' | 'daysFilter' | 'dialectFilter' | 'videoTypeFilter'>,
+  lang: Language | string
+): string {
+  switch (blocker.key) {
+    case 'price':
+      return t(lang, 'filters.blockerPrice', {
+        min: options.minPrice || '0',
+        max: options.maxPrice || '∞',
+      });
+    case 'category':
+      return t(lang, 'filters.blockerCategory', {
+        value: getCategoryLabel(lang, options.categoryFilter),
+      });
+    case 'cod':
+      return t(lang, 'filters.blockerCod');
+    case 'platform':
+      return t(lang, 'filters.blockerPlatform', { value: options.platformFilter });
+    case 'days':
+      return t(lang, 'filters.blockerDays', { days: options.daysFilter });
+    case 'dialect':
+      return t(lang, 'filters.blockerDialect', {
+        value: getDialectLabel(lang, options.dialectFilter),
+      });
+    case 'videoType':
+      return t(lang, 'filters.blockerVideoType', {
+        value: getVideoFormatLabel(lang, options.videoTypeFilter),
+      });
+  }
+}
+
 export function buildAccurateSearchFeedback(params: {
   isRtl: boolean;
+  lang?: Language;
   displayedCount: number;
   rawReturnedCount: number;
   fromCache?: boolean;
@@ -749,53 +791,66 @@ export function buildAccurateSearchFeedback(params: {
   creditsDeducted?: number;
   serverMessage?: string;
   hiddenByFilters?: HiddenFilterDiagnosis | null;
+  filterOptions?: Pick<AdFilterOptions, 'minPrice' | 'maxPrice' | 'categoryFilter' | 'platformFilter' | 'daysFilter' | 'dialectFilter' | 'videoTypeFilter'>;
 }): string {
   const {
     isRtl,
+    lang,
     displayedCount,
     rawReturnedCount,
     fromCache,
     staleFallback,
     creditsDeducted = 0,
     hiddenByFilters,
+    filterOptions,
   } = params;
 
+  const effectiveLang: Language | string = lang ?? (isRtl ? 'ar' : 'en');
   const formattedDeducted = (Math.round((Number(creditsDeducted) || 0) * 100) / 100).toFixed(2);
-  const costNoteAr = fromCache
-    ? 'من الكاش (0.00 كريديت)'
+  const costNote = fromCache
+    ? t(effectiveLang, 'search.fromCacheCost')
     : rawReturnedCount === 0
-      ? '0.00 كريديت'
-      : `الخصم العادل: ${formattedDeducted} كريديت`;
-  const costNoteEn = fromCache
-    ? 'from cache (0.00 credits)'
-    : `cost: ${formattedDeducted} credits`;
+      ? t(effectiveLang, 'search.zeroCredits')
+      : t(effectiveLang, 'search.costLabel', { cost: formattedDeducted });
 
   if (displayedCount === 0) {
     if (hiddenByFilters && hiddenByFilters.keywordAndCountryMatches > 0) {
       const blockerText =
         hiddenByFilters.blockers.length > 0
-          ? hiddenByFilters.blockers.map((b) => (isRtl ? b.labelAr : b.labelEn)).join(' · ')
-          : isRtl
-            ? 'مجموعة الفلاتر الحالية معاً'
-            : 'combination of active filters';
-      return isRtl
-        ? `${EMPTY_NO_RESULTS_AR} — تم عرض 0 إعلان (توجد ${hiddenByFilters.keywordAndCountryMatches} إعلاناً مخفياً بسبب: ${blockerText}).`
-        : `${EMPTY_NO_RESULTS_EN} — Showing 0 ads (${hiddenByFilters.keywordAndCountryMatches} hidden by: ${blockerText}).`;
+          ? hiddenByFilters.blockers
+              .map((b) =>
+                filterOptions
+                  ? getBlockerLabel(b, filterOptions, effectiveLang)
+                  : isRtlLanguageFallback(effectiveLang)
+                    ? b.labelAr
+                    : b.labelEn
+              )
+              .join(' · ')
+          : t(effectiveLang, 'search.combinationFilters');
+      return t(effectiveLang, 'search.hiddenByFilters', {
+        message: getEmptyNoResults(effectiveLang),
+        count: hiddenByFilters.keywordAndCountryMatches,
+        blockers: blockerText,
+      });
     }
-    return isRtl
-      ? `تم عرض 0 إعلان — ${EMPTY_NO_RESULTS_AR} (${costNoteAr}).`
-      : `Showing 0 real ads — ${EMPTY_NO_RESULTS_EN} (${costNoteEn}).`;
+    return t(effectiveLang, 'search.showingZero', {
+      message: getEmptyNoResults(effectiveLang),
+      costNote,
+    });
   }
 
   if (staleFallback) {
-    return isRtl
-      ? `تم عرض ${displayedCount} إعلان حقيقي محفوظ مسبقاً (0 كريديت).`
-      : `Showing ${displayedCount} previously saved real ads (0 credits).`;
+    return t(effectiveLang, 'search.showingSaved', { shown: displayedCount });
   }
 
-  return isRtl
-    ? `تم عرض ${displayedCount} إعلان حقيقي · ${costNoteAr}.`
-    : `Showing ${displayedCount} real ads · ${costNoteEn}.`;
+  return t(effectiveLang, 'search.showingOnly', {
+    shown: displayedCount,
+    costNote,
+  });
+}
+
+function isRtlLanguageFallback(lang: string): boolean {
+  return lang === 'ar' || lang === 'ur' || lang === 'fa';
 }
 
 export function parseSafeJsonText<T>(rawText: string): {

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -19,8 +19,9 @@ import {
   TrendingDown,
   X,
 } from 'lucide-react';
-import { addDoc, collection, getDocs, limit, orderBy, query, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { addDoc, collection, getDocs, limit, query, serverTimestamp, where } from 'firebase/firestore';
+import { auth, db } from '../../firebase';
+import { filterRecordsByOwner, stampOwnerFields } from '../../utils/tenantIsolation';
 import {
   MAX_COMPARED_COMPETITORS,
   buildCompetitorStoresFromAds,
@@ -179,6 +180,23 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
   const [liveApifyAds, setLiveApifyAds] = useState<RealAdDoc[] | null>(null);
   const [syncingApify, setSyncingApify] = useState(false);
 
+  useEffect(() => {
+    const saved = readStoresFromStorage(user.uid);
+    const merged =
+      initialMyStoreOverride && !saved.some((s) => s.storeId === initialMyStoreOverride.storeId)
+        ? [initialMyStoreOverride, ...saved]
+        : saved;
+    setCustomStores(merged);
+    setActiveStoreId(initialMyStoreOverride?.storeId || saved[0]?.storeId || null);
+    setViewingStoreId(null);
+    setEditingStore(null);
+    setPendingDeleteStore(null);
+    setLiveApifyAds(null);
+    setSelectedCompetitorIds([]);
+    setActiveCompetitorId(null);
+    setBanner(null);
+  }, [user.uid, initialMyStoreOverride]);
+
   const effectiveAds = liveApifyAds ?? ads;
   const allCompetitors = useMemo(
     () => buildCompetitorStoresFromAds(effectiveAds),
@@ -187,16 +205,20 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
 
   const handleSyncApifyAds = useCallback(async () => {
     if (syncingApify) return;
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     setSyncingApify(true);
     setBanner(null);
     try {
       const snap = await getDocs(
-        query(collection(db, 'ads'), orderBy('created_at', 'desc'), limit(120))
+        query(collection(db, 'ads'), where('userId', '==', auth.currentUser.uid), limit(120))
       );
-      const fresh = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<RealAdDoc, 'id'>),
-      }));
+      const fresh = filterRecordsByOwner(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<RealAdDoc, 'id'>),
+        })),
+        auth.currentUser.uid
+      );
       setLiveApifyAds(fresh);
       if (fresh.length === 0) {
         setBanner({
@@ -221,7 +243,7 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
     } finally {
       setSyncingApify(false);
     }
-  }, [syncingApify, isRtl]);
+  }, [syncingApify, isRtl, user.uid]);
 
   const filteredCompetitors = useMemo(
     () => searchCompetitorStores(allCompetitors, competitorQuery),
@@ -288,15 +310,21 @@ export const StoreComparisonPanel: React.FC<StoreComparisonPanelProps> = ({
       return;
     }
     if (isCompetitorTracked(comp)) return;
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     setTrackingId(comp.id);
     try {
-      await addDoc(collection(db, 'followed_competitors'), {
-        uid: user.uid,
-        competitor_name: comp.pageName.slice(0, 120),
-        platform: comp.platform,
-        country: comp.country,
-        created_at: serverTimestamp(),
-      });
+      await addDoc(
+        collection(db, 'followed_competitors'),
+        stampOwnerFields(
+          {
+            competitor_name: comp.pageName.slice(0, 120),
+            platform: comp.platform,
+            country: comp.country,
+            created_at: serverTimestamp(),
+          },
+          user.uid
+        )
+      );
       setBanner({
         type: 'success',
         text: isRtl

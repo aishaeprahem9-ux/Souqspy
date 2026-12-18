@@ -1,5 +1,6 @@
 import type { ArabDialect } from '../server/coarena';
-import type { UserProfile } from '../types';
+import type { Language, UserProfile } from '../types';
+import { getIntlLocale } from './translationKeys';
 import type { PlanId } from './pricing';
 
 export const USER_ID_PREFIX = 'SOUQ-';
@@ -77,10 +78,10 @@ export function formatExpiryDateInput(val: unknown): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-export function formatDisplayDate(val: unknown, lang: 'ar' | 'en'): string {
+export function formatDisplayDate(val: unknown, lang: Language | string = 'en'): string {
   const ms = parseTimestampMs(val);
   if (ms === null) return '-';
-  return new Date(ms).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US');
+  return new Date(ms).toLocaleDateString(getIntlLocale(lang));
 }
 
 export function resolveSubscriptionStatus(

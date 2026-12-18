@@ -1,3 +1,34 @@
+import type { Language } from '../types';
+import { t } from './translations';
+
+const ARAB_REGION_DISPLAY_CACHE = new Map<string, Intl.DisplayNames | null>();
+
+function resolveCountryDisplayName(
+  country: { code: string; nameAr: string; nameEn: string },
+  lang: string
+): string {
+  if (lang === 'ar') return country.nameAr;
+  if (lang === 'en') return country.nameEn;
+  const normalizedLang = lang === 'zh' ? 'zh-CN' : lang;
+  try {
+    let formatter = ARAB_REGION_DISPLAY_CACHE.get(normalizedLang);
+    if (formatter === undefined) {
+      formatter =
+        typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+          ? new Intl.DisplayNames([normalizedLang], { type: 'region' })
+          : null;
+      ARAB_REGION_DISPLAY_CACHE.set(normalizedLang, formatter);
+    }
+    const localized = formatter?.of(country.code.toUpperCase());
+    if (localized && localized.toUpperCase() !== country.code.toUpperCase()) {
+      return localized;
+    }
+  } catch {
+    // Fallback to English name
+  }
+  return country.nameEn;
+}
+
 export interface ArabCountry {
   code: string;
   flag: string;
@@ -446,20 +477,36 @@ export function sortSaturationResults(results: SaturationResult[]): SaturationRe
   return [...results].sort((a, b) => a.adCount - b.adCount);
 }
 
-export function summarizeSaturationHeadline(results: SaturationResult[]): string {
+export function summarizeSaturationHeadline(results: SaturationResult[], lang: Language | string = 'ar'): string {
   const sorted = sortSaturationResults(results);
   const saturated = [...sorted].reverse().find((r) => r.level === 'saturated');
-  const opportunity = sorted.find((r) => r.level === 'opportunity' && r.adCount > 0) || sorted.find((r) => r.level === 'opportunity');
+  const opportunity =
+    sorted.find((r) => r.level === 'opportunity' && r.adCount > 0) ||
+    sorted.find((r) => r.level === 'opportunity');
+  const resolveName = (r: SaturationResult) =>
+    resolveCountryDisplayName(
+      { code: r.countryCode, nameAr: r.countryNameAr, nameEn: r.countryNameEn },
+      lang
+    );
+
   if (saturated && opportunity) {
-    return `مشبع في ${saturated.countryNameAr}، فرصة في ${opportunity.countryNameAr}`;
+    return t(lang, 'saturation.saturatedInOppIn', {
+      saturated: resolveName(saturated),
+      opportunity: resolveName(opportunity),
+    });
   }
   if (opportunity) {
-    return `فرصة ذهبية في ${opportunity.countryNameAr} (${opportunity.adCount} إعلان نشط)`;
+    return t(lang, 'saturation.goldenOpportunity', {
+      country: resolveName(opportunity),
+      count: opportunity.adCount,
+    });
   }
   if (saturated) {
-    return `السوق مشبع حالياً في ${saturated.countryNameAr}`;
+    return t(lang, 'saturation.marketSaturatedIn', {
+      country: resolveName(saturated),
+    });
   }
-  return 'اختر منتجاً أو ابحث عن إعلانات حقيقية لقياس التشبع';
+  return t(lang, 'saturation.selectCountriesPrompt');
 }
 
 export function summarizeSmartSaturation(params: {
@@ -468,28 +515,34 @@ export function summarizeSmartSaturation(params: {
   totalCountries?: number;
   isScanning?: boolean;
   isRtl?: boolean;
+  lang?: Language;
 }): {
   headline: string;
   recommendation: string | null;
   goldenCountryCode: string | null;
 } {
-  const { product, results, totalCountries = results.length, isScanning = false, isRtl = true } = params;
+  const { product, results, totalCountries = results.length, isScanning = false, isRtl = true, lang } = params;
+  const effectiveLang: Language | string = lang ?? (isRtl ? 'ar' : 'en');
   const cleanProduct = product.trim();
+  const resolveName = (r: SaturationResult) =>
+    resolveCountryDisplayName(
+      { code: r.countryCode, nameAr: r.countryNameAr, nameEn: r.countryNameEn },
+      effectiveLang
+    );
 
   if (results.length === 0) {
     if (isScanning && cleanProduct) {
       return {
-        headline: isRtl
-          ? `جاري حساب التشبع لمنتج "${cleanProduct}" في ${totalCountries} دولة...`
-          : `Calculating live saturation for "${cleanProduct}" across ${totalCountries} countries...`,
+        headline: t(effectiveLang, 'saturation.calculatingLive', {
+          product: cleanProduct,
+          count: totalCountries,
+        }),
         recommendation: null,
         goldenCountryCode: null,
       };
     }
     return {
-      headline: isRtl
-        ? 'اكتب اسم أي منتج لحساب خريطة التشبع الحقيقية عبر دول العالم'
-        : 'Type any product name to calculate real market saturation across global markets',
+      headline: t(effectiveLang, 'saturation.typeAnyProduct'),
       recommendation: null,
       goldenCountryCode: null,
     };
@@ -498,12 +551,17 @@ export function summarizeSmartSaturation(params: {
   const sorted = sortSaturationResults(results);
   const lowest = sorted[0];
   const busiest = sorted[sorted.length - 1];
+  const lowestName = resolveName(lowest);
+  const busiestName = busiest ? resolveName(busiest) : '';
 
   if (isScanning) {
     return {
-      headline: isRtl
-        ? `جاري حساب التشبع... (${results.length}/${totalCountries}) — الأقل حتى الآن: ${lowest.countryNameAr} (${lowest.adCount})`
-        : `Calculating saturation... (${results.length}/${totalCountries}) — Lowest so far: ${lowest.countryNameEn} (${lowest.adCount})`,
+      headline: t(effectiveLang, 'saturation.calculatingProgress', {
+        done: results.length,
+        total: totalCountries,
+        country: lowestName,
+        count: lowest.adCount,
+      }),
       recommendation: null,
       goldenCountryCode: null,
     };
@@ -512,59 +570,59 @@ export function summarizeSmartSaturation(params: {
   // Scan finished with verified results:
   if (lowest.adCount >= 30 && busiest && busiest.adCount >= 30) {
     return {
-      headline: isRtl
-        ? `منافسة مرتفعة في كل الأسواق (${lowest.adCount} إعلان نشط في كل دولة)`
-        : `High competition across all markets (${lowest.adCount}+ ads per country)`,
-      recommendation: isRtl
-        ? `جميع الدول المختارة مزدحمة في ${cleanProduct} — جرب كلمة وصفية أدق (مثل موديل أو فئة فرعية) للعثور على فرصة أقل منافسة`
-        : `All selected countries are crowded for ${cleanProduct} — try a more specific sub-niche keyword to uncover low-competition markets`,
+      headline: t(effectiveLang, 'saturation.highCompetitionAll', { count: lowest.adCount }),
+      recommendation: t(effectiveLang, 'saturation.highCompetitionRec', { product: cleanProduct }),
       goldenCountryCode: null,
     };
   }
 
   const goldenCountryCode = lowest.countryCode;
+  const goldenHeadline = t(effectiveLang, 'saturation.goldenOpportunity', {
+    country: lowestName,
+    count: lowest.adCount,
+  });
 
   if (busiest && busiest.countryCode !== lowest.countryCode && busiest.adCount > lowest.adCount) {
     if (busiest.level === 'saturated') {
-      const msg = isRtl
-        ? `${busiest.countryNameAr} مشبعة في ${cleanProduct} (${busiest.adCount} إعلان)، جرب ${lowest.countryNameAr} (${lowest.adCount} إعلان)`
-        : `${busiest.countryNameEn} is saturated for ${cleanProduct} (${busiest.adCount} ads), try ${lowest.countryNameEn} (${lowest.adCount} ads)`;
       return {
-        headline: isRtl
-          ? `الفرصة الذهبية في ${lowest.countryNameAr} (${lowest.adCount} إعلان نشط)`
-          : `Golden Opportunity in ${lowest.countryNameEn} (${lowest.adCount} active ads)`,
-        recommendation: msg,
+        headline: goldenHeadline,
+        recommendation: t(effectiveLang, 'saturation.saturatedTryOther', {
+          busiest: busiestName,
+          product: cleanProduct,
+          bCount: busiest.adCount,
+          lowest: lowestName,
+          lCount: lowest.adCount,
+        }),
         goldenCountryCode,
       };
     }
     if (busiest.level === 'crowded' || busiest.adCount >= 10) {
-      const msg = isRtl
-        ? `${busiest.countryNameAr} مزدحمة في ${cleanProduct} (${busiest.adCount} إعلان)، جرب ${lowest.countryNameAr} (${lowest.adCount} إعلان)`
-        : `${busiest.countryNameEn} is crowded for ${cleanProduct} (${busiest.adCount} ads), try ${lowest.countryNameEn} (${lowest.adCount} ads)`;
       return {
-        headline: isRtl
-          ? `الفرصة الذهبية في ${lowest.countryNameAr} (${lowest.adCount} إعلان نشط)`
-          : `Golden Opportunity in ${lowest.countryNameEn} (${lowest.adCount} active ads)`,
-        recommendation: msg,
+        headline: goldenHeadline,
+        recommendation: t(effectiveLang, 'saturation.crowdedTryOther', {
+          busiest: busiestName,
+          product: cleanProduct,
+          bCount: busiest.adCount,
+          lowest: lowestName,
+          lCount: lowest.adCount,
+        }),
         goldenCountryCode,
       };
     }
-    const msg = isRtl
-      ? `أقل منافسة في ${lowest.countryNameAr} (${lowest.adCount} إعلان) مقابل ${busiest.countryNameAr} (${busiest.adCount} إعلان)`
-      : `Lowest competition in ${lowest.countryNameEn} (${lowest.adCount} ads) vs ${busiest.countryNameEn} (${busiest.adCount} ads)`;
     return {
-      headline: isRtl
-        ? `الفرصة الذهبية في ${lowest.countryNameAr} (${lowest.adCount} إعلان نشط)`
-        : `Golden Opportunity in ${lowest.countryNameEn} (${lowest.adCount} active ads)`,
-      recommendation: msg,
+      headline: goldenHeadline,
+      recommendation: t(effectiveLang, 'saturation.lowestCompetitionVs', {
+        lowest: lowestName,
+        lCount: lowest.adCount,
+        busiest: busiestName,
+        bCount: busiest.adCount,
+      }),
       goldenCountryCode,
     };
   }
 
   return {
-    headline: isRtl
-      ? `الفرصة الذهبية في ${lowest.countryNameAr} (${lowest.adCount} إعلان نشط)`
-      : `Golden Opportunity in ${lowest.countryNameEn} (${lowest.adCount} active ads)`,
+    headline: goldenHeadline,
     recommendation: null,
     goldenCountryCode,
   };

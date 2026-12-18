@@ -79,30 +79,29 @@ export async function fetchFirestoreAdsWithToken(params: {
   projectId: string;
   databaseId: string;
   bearerToken: string;
+  uid: string;
   country?: string;
   limit?: number;
   fetchImpl?: typeof fetch;
 }): Promise<RealAdDoc[]> {
-  const { projectId, databaseId, bearerToken, country, limit = 500, fetchImpl = fetch } = params;
-  if (!projectId || !bearerToken) return [];
+  const { projectId, databaseId, bearerToken, uid, country, limit = 500, fetchImpl = fetch } = params;
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!projectId || !bearerToken || !cleanUid) return [];
 
   const cleanCountry = String(country || TREND_ALL_COUNTRIES_CODE).trim().toUpperCase();
   const isAll = !cleanCountry || cleanCountry === TREND_ALL_COUNTRIES_CODE;
 
   const structuredQuery: Record<string, unknown> = {
     from: [{ collectionId: 'ads' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'userId' },
+        op: 'EQUAL',
+        value: { stringValue: cleanUid },
+      },
+    },
     limit: Math.max(1, Math.min(500, limit)),
   };
-
-  if (!isAll) {
-    structuredQuery.where = {
-      fieldFilter: {
-        field: { fieldPath: 'country' },
-        op: 'EQUAL',
-        value: { stringValue: cleanCountry },
-      },
-    };
-  }
 
   try {
     const controller = new AbortController();
@@ -152,13 +151,18 @@ export async function fetchFirestoreAdsWithToken(params: {
           ? rawVideoType
           : 'Static';
 
+      const adCountry = readFsString(f.country).toUpperCase() || 'EG';
+      if (!isAll && adCountry !== cleanCountry) continue;
+      const docUserId = readFsString(f.userId) || readFsString(f.ownerId) || readFsString(f.fetched_by);
+      if (docUserId && docUserId !== cleanUid) continue;
+
       parsed.push({
         id,
         advertiser_name: readFsString(f.advertiser_name) || 'Meta Advertiser',
         ad_text: readFsString(f.ad_text) || '',
         media_url: readFsString(f.media_url) || null,
         media_type,
-        country: readFsString(f.country).toUpperCase() || 'EG',
+        country: adCountry,
         platform,
         start_date: readFsString(f.start_date) || new Date().toISOString().slice(0, 10),
         days_running: readFsNumber(f.days_running) ?? 1,
@@ -173,7 +177,9 @@ export async function fetchFirestoreAdsWithToken(params: {
         is_top10: Boolean(f.is_top10?.booleanValue),
         top10_region: readFsString(f.top10_region),
         source: 'apify',
-        fetched_by: readFsString(f.fetched_by),
+        userId: cleanUid,
+        ownerId: cleanUid,
+        fetched_by: cleanUid,
       });
     }
 
@@ -183,13 +189,27 @@ export async function fetchFirestoreAdsWithToken(params: {
   }
 }
 
-export function sanitizeIncomingClientAds(raw: unknown): RealAdDoc[] {
+export function sanitizeIncomingClientAds(raw: unknown, actorUid?: string): RealAdDoc[] {
   if (!Array.isArray(raw)) return [];
+  const cleanUid = typeof actorUid === 'string' ? actorUid.trim() : '';
   const valid: RealAdDoc[] = [];
 
   for (const item of raw.slice(0, 500)) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
+    if (cleanUid) {
+      const claimedUserId = typeof obj.userId === 'string' ? obj.userId.trim() : '';
+      const claimedOwnerId = typeof obj.ownerId === 'string' ? obj.ownerId.trim() : '';
+      const claimedFetchedBy = typeof obj.fetched_by === 'string' ? obj.fetched_by.trim() : '';
+      if (
+        (claimedUserId && claimedUserId !== cleanUid) ||
+        (claimedOwnerId && claimedOwnerId !== cleanUid) ||
+        (claimedFetchedBy && claimedFetchedBy !== cleanUid)
+      ) {
+        continue;
+      }
+    }
+
     const adText = typeof obj.ad_text === 'string' ? obj.ad_text : '';
     const country = typeof obj.country === 'string' ? obj.country.trim().toUpperCase() : '';
     if (!country || country.length !== 2) continue;
@@ -197,6 +217,8 @@ export function sanitizeIncomingClientAds(raw: unknown): RealAdDoc[] {
     const rawPlatform = typeof obj.platform === 'string' ? obj.platform : 'Facebook';
     const platform: RealAdDoc['platform'] =
       rawPlatform === 'Instagram' || rawPlatform === 'TikTok' ? rawPlatform : 'Facebook';
+
+    const ownerUid = cleanUid || (typeof obj.fetched_by === 'string' ? obj.fetched_by : '');
 
     valid.push({
       id: typeof obj.id === 'string' && obj.id ? obj.id : `client_${valid.length}`,
@@ -234,7 +256,9 @@ export function sanitizeIncomingClientAds(raw: unknown): RealAdDoc[] {
       is_top10: Boolean(obj.is_top10),
       top10_region: typeof obj.top10_region === 'string' ? obj.top10_region : '',
       source: 'apify',
-      fetched_by: typeof obj.fetched_by === 'string' ? obj.fetched_by : '',
+      userId: ownerUid,
+      ownerId: ownerUid,
+      fetched_by: ownerUid,
     });
   }
 

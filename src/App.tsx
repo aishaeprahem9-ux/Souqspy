@@ -80,10 +80,13 @@ import type {
   PaymentManualDoc,
   PaymentMethodDoc,
   RealAdDoc,
+  SavedSearchDoc,
+  SearchHistoryDoc,
   SubscriptionDoc,
   SupportTicketDoc,
   UserProfile,
 } from './types';
+import { filterRecordsByOwner } from './utils/tenantIsolation';
 
 type AppView = 'landing' | 'subscribe' | 'dashboard' | 'admin' | 'privacy' | 'terms' | 'refund';
 
@@ -226,10 +229,12 @@ function SouqSpyApp() {
       .map((p) => normalizeStrictPlanRecord(p, usdRate));
   }, [rawPlans, usdRate]);
 
-  // User-owned & Paid datasets (stored strictly in Firestore)
+  // User-owned & Paid datasets (stored strictly in Firestore, scoped to currentUser.uid)
   const [ads, setAds] = useState<RealAdDoc[]>([]);
   const [favorites, setFavorites] = useState<FavoriteDoc[]>([]);
   const [collections, setCollections] = useState<CollectionDoc[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearchDoc[]>([]);
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryDoc[]>([]);
   const [followedCompetitors, setFollowedCompetitors] = useState<FollowedCompetitorDoc[]>([]);
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
   const [landingPages, setLandingPages] = useState<LandingPageDoc[]>([]);
@@ -244,6 +249,7 @@ function SouqSpyApp() {
   const [supportTickets, setSupportTickets] = useState<SupportTicketDoc[]>([]);
   const [aiUsage, setAiUsage] = useState<AIUsageDoc[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogDoc[]>([]);
+  const [adminAds, setAdminAds] = useState<RealAdDoc[]>([]);
 
   const autoMigratedRef = useRef(false);
 
@@ -381,6 +387,24 @@ function SouqSpyApp() {
       if (!firebaseUser) {
         setUserProfile(null);
         setLoginAudit(null);
+        setAds([]);
+        setFavorites([]);
+        setCollections([]);
+        setSavedSearches([]);
+        setSearchHistory([]);
+        setFollowedCompetitors([]);
+        setAlerts([]);
+        setLandingPages([]);
+        setConnectedAccounts([]);
+        setSubscriptions([]);
+        setUserAiUsage([]);
+        setUserPayments([]);
+        setAllUsers([]);
+        setAllPayments([]);
+        setSupportTickets([]);
+        setAiUsage([]);
+        setAuditLogs([]);
+        setAdminAds([]);
         setAuthReady(true);
         return;
       }
@@ -690,11 +714,13 @@ function SouqSpyApp() {
     return { migratedTimestamps, assignedIds };
   }, [isAdmin, userProfile?.uid]);
 
-  // Signed-in user's preserved Firestore records (remain readable even if plan expires!)
+  // Signed-in user's preserved Firestore records (strictly filtered by userId == currentUser.uid)
   useEffect(() => {
-    if (!authReady || !userProfile) {
+    if (!authReady || !userProfile || !auth.currentUser || auth.currentUser.uid !== userProfile.uid) {
       setFavorites([]);
       setCollections([]);
+      setSavedSearches([]);
+      setSearchHistory([]);
       setFollowedCompetitors([]);
       setAlerts([]);
       setLandingPages([]);
@@ -705,7 +731,11 @@ function SouqSpyApp() {
       setDiscountCodes([]);
       return;
     }
-    const uid = userProfile.uid;
+    const uid = auth.currentUser.uid;
+    const sortDescByCreated = <T extends { created_at?: unknown }>(rows: T[]): T[] =>
+      [...rows].sort(
+        (a, b) => (parseTimestampMs(b.created_at) ?? 0) - (parseTimestampMs(a.created_at) ?? 0)
+      );
 
     const unsubDiscounts = onSnapshot(
       query(collection(db, 'discount_codes'), where('active', '==', true), limit(30)),
@@ -716,75 +746,100 @@ function SouqSpyApp() {
     );
 
     const unsubUserPay = onSnapshot(
-      query(collection(db, 'payments_manual'), where('uid', '==', uid), limit(25)),
+      query(collection(db, 'payments_manual'), where('userId', '==', uid), limit(25)),
       (snap) => {
-        setUserPayments(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PaymentManualDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PaymentManualDoc, 'id'>) }));
+        setUserPayments(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'payments_manual')
     );
 
     const unsubSubs = onSnapshot(
-      query(collection(db, 'subscriptions'), where('uid', '==', uid), limit(25)),
+      query(collection(db, 'subscriptions'), where('userId', '==', uid), limit(25)),
       (snap) => {
-        setSubscriptions(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SubscriptionDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SubscriptionDoc, 'id'>) }));
+        setSubscriptions(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'subscriptions')
     );
 
     const unsubFavs = onSnapshot(
-      query(collection(db, 'favorites'), where('uid', '==', uid), limit(100)),
+      query(collection(db, 'favorites'), where('userId', '==', uid), limit(100)),
       (snap) => {
-        setFavorites(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FavoriteDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FavoriteDoc, 'id'>) }));
+        setFavorites(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'favorites')
     );
 
     const unsubCols = onSnapshot(
-      query(collection(db, 'collections'), where('uid', '==', uid), limit(50)),
+      query(collection(db, 'collections'), where('userId', '==', uid), limit(50)),
       (snap) => {
-        setCollections(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CollectionDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CollectionDoc, 'id'>) }));
+        setCollections(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'collections')
     );
 
-    const unsubCompetitors = onSnapshot(
-      query(collection(db, 'followed_competitors'), where('uid', '==', uid), limit(50)),
+    const unsubSavedSearches = onSnapshot(
+      query(collection(db, 'saved_searches'), where('userId', '==', uid), limit(50)),
       (snap) => {
-        setFollowedCompetitors(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FollowedCompetitorDoc, 'id'>) }))
-        );
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SavedSearchDoc, 'id'>) }));
+        setSavedSearches(sortDescByCreated(filterRecordsByOwner(docs, uid)));
+      },
+      (err) => handleListenerError(err, OperationType.LIST, 'saved_searches')
+    );
+
+    const unsubSearchHistory = onSnapshot(
+      query(collection(db, 'search_history'), where('userId', '==', uid), limit(50)),
+      (snap) => {
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SearchHistoryDoc, 'id'>) }));
+        setSearchHistory(sortDescByCreated(filterRecordsByOwner(docs, uid)));
+      },
+      (err) => handleListenerError(err, OperationType.LIST, 'search_history')
+    );
+
+    const unsubCompetitors = onSnapshot(
+      query(collection(db, 'followed_competitors'), where('userId', '==', uid), limit(50)),
+      (snap) => {
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FollowedCompetitorDoc, 'id'>) }));
+        setFollowedCompetitors(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'followed_competitors')
     );
 
     const unsubAlerts = onSnapshot(
-      query(collection(db, 'alerts'), where('uid', '==', uid), limit(50)),
+      query(collection(db, 'alerts'), where('userId', '==', uid), limit(50)),
       (snap) => {
-        setAlerts(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertDoc, 'id'>) }));
+        setAlerts(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'alerts')
     );
 
     const unsubPages = onSnapshot(
-      query(collection(db, 'landing_pages'), where('uid', '==', uid), limit(30)),
+      query(collection(db, 'landing_pages'), where('userId', '==', uid), limit(30)),
       (snap) => {
-        setLandingPages(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LandingPageDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LandingPageDoc, 'id'>) }));
+        setLandingPages(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'landing_pages')
     );
 
     const unsubAccs = onSnapshot(
-      query(collection(db, 'connected_accounts'), where('uid', '==', uid), limit(30)),
+      query(collection(db, 'connected_accounts'), where('userId', '==', uid), limit(30)),
       (snap) => {
-        setConnectedAccounts(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ConnectedAccountDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ConnectedAccountDoc, 'id'>) }));
+        setConnectedAccounts(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'connected_accounts')
     );
 
     const unsubUserAi = onSnapshot(
-      query(collection(db, 'ai_usage'), where('uid', '==', uid), limit(50)),
+      query(collection(db, 'ai_usage'), where('userId', '==', uid), limit(50)),
       (snap) => {
-        setUserAiUsage(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AIUsageDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AIUsageDoc, 'id'>) }));
+        setUserAiUsage(sortDescByCreated(filterRecordsByOwner(docs, uid)));
       },
       (err) => handleListenerError(err, OperationType.LIST, 'ai_usage')
     );
@@ -795,6 +850,8 @@ function SouqSpyApp() {
       unsubSubs();
       unsubFavs();
       unsubCols();
+      unsubSavedSearches();
+      unsubSearchHistory();
       unsubCompetitors();
       unsubAlerts();
       unsubPages();
@@ -803,17 +860,28 @@ function SouqSpyApp() {
     };
   }, [authReady, userProfile?.uid]);
 
-  // Shared Paid Ads Listener (gated on having paid access or admin unlocked features)
+  // Per-User Ads Listener (strictly filtered by userId == currentUser.uid)
   useEffect(() => {
-    if (!authReady || !userProfile || !hasAnyDashboardAccess) {
+    if (
+      !authReady ||
+      !userProfile ||
+      !auth.currentUser ||
+      auth.currentUser.uid !== userProfile.uid ||
+      !hasAnyDashboardAccess
+    ) {
       setAds([]);
       return;
     }
+    const uid = auth.currentUser.uid;
 
     const unsubAds = onSnapshot(
-      query(collection(db, 'ads'), orderBy('created_at', 'desc'), limit(80)),
+      query(collection(db, 'ads'), where('userId', '==', uid), limit(120)),
       (snap) => {
-        setAds(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RealAdDoc, 'id'>) })));
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RealAdDoc, 'id'>) }));
+        const owned = filterRecordsByOwner(docs, uid).sort(
+          (a, b) => (parseTimestampMs(b.created_at) ?? 0) - (parseTimestampMs(a.created_at) ?? 0)
+        );
+        setAds(owned);
       },
       (err) => handleListenerError(err, OperationType.LIST, 'ads')
     );
@@ -825,7 +893,15 @@ function SouqSpyApp() {
 
   // Admin Listeners + Automatic Legacy Migration (Timestamp + SOUQ-XXXX)
   useEffect(() => {
-    if (!authReady || !isAdmin) return;
+    if (!authReady || !isAdmin) {
+      setAllUsers([]);
+      setAllPayments([]);
+      setAiUsage([]);
+      setAuditLogs([]);
+      setSupportTickets([]);
+      setAdminAds([]);
+      return;
+    }
 
     const unsubUsers = onSnapshot(
       query(collection(db, 'users'), limit(250)),
@@ -871,12 +947,19 @@ function SouqSpyApp() {
       (err) => handleListenerError(err, OperationType.LIST, 'support_tickets')
     );
 
+    const unsubAdminAds = onSnapshot(
+      query(collection(db, 'ads'), orderBy('created_at', 'desc'), limit(80)),
+      (snap) => setAdminAds(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RealAdDoc, 'id'>) }))),
+      (err) => handleListenerError(err, OperationType.LIST, 'ads')
+    );
+
     return () => {
       unsubUsers();
       unsubAllPay();
       unsubAi();
       unsubAudit();
       unsubTickets();
+      unsubAdminAds();
     };
   }, [authReady, isAdmin, runLegacyMigration]);
 
@@ -941,6 +1024,24 @@ function SouqSpyApp() {
   const handleSignOut = async () => {
     await signOut(auth);
     setUserProfile(null);
+    setAds([]);
+    setFavorites([]);
+    setCollections([]);
+    setSavedSearches([]);
+    setSearchHistory([]);
+    setFollowedCompetitors([]);
+    setAlerts([]);
+    setLandingPages([]);
+    setConnectedAccounts([]);
+    setSubscriptions([]);
+    setUserAiUsage([]);
+    setUserPayments([]);
+    setAllUsers([]);
+    setAllPayments([]);
+    setSupportTickets([]);
+    setAiUsage([]);
+    setAuditLogs([]);
+    setAdminAds([]);
     navigateTo('landing');
   };
 
@@ -1010,7 +1111,7 @@ function SouqSpyApp() {
           payments={allPayments}
           supportTickets={supportTickets}
           discountCodes={discountCodes}
-          ads={ads}
+          ads={adminAds}
           aiUsage={aiUsage}
           auditLogs={auditLogs}
           whatsappNumber={whatsappNumber}
@@ -1100,6 +1201,8 @@ function SouqSpyApp() {
           ads={ads}
           favorites={favorites}
           collections={collections}
+          savedSearches={savedSearches}
+          searchHistory={searchHistory}
           followedCompetitors={followedCompetitors}
           alerts={alerts}
           landingPages={landingPages}

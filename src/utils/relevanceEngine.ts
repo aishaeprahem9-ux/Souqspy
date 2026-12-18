@@ -648,18 +648,24 @@ export function evaluateAdRelevance(
 // =========================================================================
 // User Feedback Loop: [غير مرتبط] — Auto-hide after 3 votes per ad+keyword
 // =========================================================================
-const IRRELEVANT_STORAGE_KEY = 'souqspy_irrelevant_feedback_v1';
+const IRRELEVANT_STORAGE_KEY_PREFIX = 'souqspy_irrelevant_feedback_v1_';
 
 export type IrrelevantFeedbackMap = Record<string, string[]>; // key: `${normKeyword}::${adId}` -> userId[]
+
+export function getIrrelevantFeedbackStorageKey(userId?: string | null): string | null {
+  const clean = typeof userId === 'string' ? userId.trim() : '';
+  return clean ? `${IRRELEVANT_STORAGE_KEY_PREFIX}${clean}` : null;
+}
 
 function buildFeedbackKey(adId: string, keyword: string): string {
   return `${normalizeText(keyword)}::${adId}`;
 }
 
-export function loadIrrelevantFeedback(): IrrelevantFeedbackMap {
+export function loadIrrelevantFeedback(userId?: string | null): IrrelevantFeedbackMap {
   try {
-    if (typeof window === 'undefined') return {};
-    const raw = window.localStorage.getItem(IRRELEVANT_STORAGE_KEY);
+    const key = getIrrelevantFeedbackStorageKey(userId);
+    if (!key || typeof window === 'undefined') return {};
+    const raw = window.localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as IrrelevantFeedbackMap) : {};
   } catch {
     return {};
@@ -671,15 +677,20 @@ export function recordIrrelevantFeedback(
   keyword: string,
   userId: string
 ): { count: number; autoHidden: boolean; map: IrrelevantFeedbackMap } {
-  const map = loadIrrelevantFeedback();
+  const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+  const storageKey = getIrrelevantFeedbackStorageKey(cleanUid);
+  if (!cleanUid || !storageKey) {
+    return { count: 0, autoHidden: false, map: {} };
+  }
+  const map = loadIrrelevantFeedback(cleanUid);
   const key = buildFeedbackKey(adId, keyword);
   const prev = new Set(map[key] || []);
-  prev.add(userId || 'anonymous');
+  prev.add(cleanUid);
   const next = Array.from(prev);
   map[key] = next;
   try {
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(IRRELEVANT_STORAGE_KEY, JSON.stringify(map));
+      window.localStorage.setItem(storageKey, JSON.stringify(map));
     }
   } catch {
     // ignore storage errors
@@ -690,7 +701,7 @@ export function recordIrrelevantFeedback(
 export function isAdBlockedAsIrrelevant(
   adId: string,
   keyword: string,
-  feedbackMap: IrrelevantFeedbackMap = loadIrrelevantFeedback()
+  feedbackMap: IrrelevantFeedbackMap = {}
 ): boolean {
   if (!adId || !keyword) return false;
   const key = buildFeedbackKey(adId, keyword);

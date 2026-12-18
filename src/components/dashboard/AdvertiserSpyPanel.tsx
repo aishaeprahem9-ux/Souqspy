@@ -77,9 +77,10 @@ interface FavoriteAdvertiserRecord {
 const DEFAULT_GROUPS = ['منافسين العناية بالبشرة', 'منافسين العبايات', 'عام'];
 
 function loadFavStorage(uid: string): FavoriteAdvertiserRecord[] {
-  if (typeof window === 'undefined') return [];
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!cleanUid || typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(`souqspy_fav_adv_${uid}`);
+    const raw = window.localStorage.getItem(`souqspy_fav_adv_${cleanUid}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -89,18 +90,20 @@ function loadFavStorage(uid: string): FavoriteAdvertiserRecord[] {
 }
 
 function saveFavStorage(uid: string, list: FavoriteAdvertiserRecord[]) {
-  if (typeof window === 'undefined') return;
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!cleanUid || typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`souqspy_fav_adv_${uid}`, JSON.stringify(list));
+    window.localStorage.setItem(`souqspy_fav_adv_${cleanUid}`, JSON.stringify(list));
   } catch {
     // ignore storage quota errors
   }
 }
 
 function loadGroupsStorage(uid: string): string[] {
-  if (typeof window === 'undefined') return DEFAULT_GROUPS;
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!cleanUid || typeof window === 'undefined') return DEFAULT_GROUPS;
   try {
-    const raw = window.localStorage.getItem(`souqspy_adv_groups_${uid}`);
+    const raw = window.localStorage.getItem(`souqspy_adv_groups_${cleanUid}`);
     if (!raw) return DEFAULT_GROUPS;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_GROUPS;
@@ -110,9 +113,10 @@ function loadGroupsStorage(uid: string): string[] {
 }
 
 function saveGroupsStorage(uid: string, groups: string[]) {
-  if (typeof window === 'undefined') return;
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!cleanUid || typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`souqspy_adv_groups_${uid}`, JSON.stringify(groups));
+    window.localStorage.setItem(`souqspy_adv_groups_${cleanUid}`, JSON.stringify(groups));
   } catch {
     // ignore storage quota errors
   }
@@ -231,6 +235,18 @@ export const AdvertiserSpyPanel: React.FC<AdvertiserSpyPanelProps> = ({
   const [newGroupName, setNewGroupName] = useState('');
 
   useEffect(() => {
+    setLiveAds([]);
+    setSelectedCompareIds([]);
+    setShowCompareModal(false);
+    setActiveProfileId(null);
+    setUnlockedProfileIds(new Set());
+    setBanner(null);
+    setFavoritesList(loadFavStorage(user.uid));
+    setGroups(loadGroupsStorage(user.uid));
+    setActiveGroupFilter('ALL');
+  }, [user.uid]);
+
+  useEffect(() => {
     saveFavStorage(user.uid, favoritesList);
   }, [user.uid, favoritesList]);
 
@@ -294,6 +310,8 @@ export const AdvertiserSpyPanel: React.FC<AdvertiserSpyPanelProps> = ({
         is_top10: false,
         top10_region: '',
         source: 'apify',
+        userId: user.uid,
+        ownerId: user.uid,
         fetched_by: user.uid,
       }));
       if (mapped.length > 0) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Globe, Search } from 'lucide-react';
 import { LANGUAGE_OPTIONS, getLanguageMeta } from '../utils/i18n';
+import { t } from '../utils/translations';
 import type { Language } from '../types';
 
 interface LanguageSwitcherProps {
@@ -47,6 +48,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
       <button
         type="button"
         data-testid="language-switcher-trigger"
+        aria-label={t(lang, 'lang.selectLanguage')}
         onClick={() => setOpen((v) => !v)}
         className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap ${
           compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
@@ -68,7 +70,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Language / لغة (22)..."
+              placeholder={t(lang, 'lang.switcherPlaceholder', { count: LANGUAGE_OPTIONS.length })}
               className="w-full text-xs bg-transparent text-slate-900 placeholder:text-slate-400 focus:outline-none"
               autoFocus
             />
@@ -76,7 +78,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           <div className="max-h-72 overflow-y-auto divide-y divide-slate-50">
             {filtered.length === 0 ? (
               <div className="py-4 text-center text-xs text-slate-500 flex items-center justify-center gap-1">
-                <Globe className="w-3.5 h-3.5" /> No match
+                <Globe className="w-3.5 h-3.5" /> {t(lang, 'lang.noMatch')}
               </div>
             ) : (
               filtered.map((opt) => {

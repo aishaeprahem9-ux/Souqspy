@@ -3,6 +3,7 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, storage } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrors';
 import { resolveSubscriptionStatus } from '../utils/userPersistence';
+import { filterRecordsByOwner, stampOwnerFields } from '../utils/tenantIsolation';
 import {
   FRIENDLY_LOAD_ERROR_AR,
   mergeAndDedupeAds,
@@ -542,17 +543,25 @@ export async function callCoArenaAI(params: {
 
   if (!response.ok || isHtmlOrInvalid || !parsedPayload) {
     try {
-      await addDoc(collection(db, 'ai_usage'), {
-        uid: user.uid,
-        user_gmail: user.gmail,
-        feature,
-        ai_used: 'failed',
-        tokens: 0,
-        cost: 0,
-        status: 'error',
-        dialect,
-        created_at: serverTimestamp(),
-      });
+      const currentUid = auth.currentUser?.uid;
+      if (currentUid && currentUid === user.uid) {
+        await addDoc(
+          collection(db, 'ai_usage'),
+          stampOwnerFields(
+            {
+              user_gmail: user.gmail,
+              feature,
+              ai_used: 'failed',
+              tokens: 0,
+              cost: 0,
+              status: 'error',
+              dialect,
+              created_at: serverTimestamp(),
+            },
+            currentUid
+          )
+        );
+      }
     } catch {
       // ignore logging error when AI fails
     }
@@ -562,17 +571,25 @@ export async function callCoArenaAI(params: {
   }
 
   try {
-    await addDoc(collection(db, 'ai_usage'), {
-      uid: user.uid,
-      user_gmail: user.gmail,
-      feature,
-      ai_used: parsedPayload.ai_used,
-      tokens: parsedPayload.tokens,
-      cost: parsedPayload.cost,
-      status: parsedPayload.status,
-      dialect,
-      created_at: serverTimestamp(),
-    });
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid && currentUid === user.uid) {
+      await addDoc(
+        collection(db, 'ai_usage'),
+        stampOwnerFields(
+          {
+            user_gmail: user.gmail,
+            feature,
+            ai_used: parsedPayload.ai_used,
+            tokens: parsedPayload.tokens,
+            cost: parsedPayload.cost,
+            status: parsedPayload.status,
+            dialect,
+            created_at: serverTimestamp(),
+          },
+          currentUid
+        )
+      );
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, 'ai_usage');
   }
@@ -696,17 +713,25 @@ export async function generateAdStudioScriptsClient(params: {
 
   if (!response.ok || isHtmlOrInvalid || !data || !data.ok || !data.output) {
     try {
-      await addDoc(collection(db, 'ai_usage'), {
-        uid: user.uid,
-        user_gmail: user.gmail,
-        feature: 'ai_ad_studio',
-        ai_used: 'failed',
-        tokens: 0,
-        cost: 0,
-        status: 'error',
-        dialect: targetCountry,
-        created_at: serverTimestamp(),
-      });
+      const currentUid = auth.currentUser?.uid;
+      if (currentUid && currentUid === user.uid) {
+        await addDoc(
+          collection(db, 'ai_usage'),
+          stampOwnerFields(
+            {
+              user_gmail: user.gmail,
+              feature: 'ai_ad_studio',
+              ai_used: 'failed',
+              tokens: 0,
+              cost: 0,
+              status: 'error',
+              dialect: targetCountry,
+              created_at: serverTimestamp(),
+            },
+            currentUid
+          )
+        );
+      }
     } catch {
       // ignore logging failure
     }
@@ -726,21 +751,29 @@ export async function generateAdStudioScriptsClient(params: {
   }
 
   try {
-    await addDoc(collection(db, 'ai_usage'), {
-      uid: user.uid,
-      user_gmail: user.gmail,
-      feature: 'ai_ad_studio',
-      ai_used: data.output.providerUsed || 'gemini-3.5-flash-lite',
-      tokens:
-        (data.output.scripts.s15.wordCount +
-          data.output.scripts.s30.wordCount +
-          data.output.scripts.s60.wordCount) *
-        3,
-      cost: data.creditsDeducted ?? 0.1,
-      status: 'success',
-      dialect: data.output.dialectKey,
-      created_at: serverTimestamp(),
-    });
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid && currentUid === user.uid) {
+      await addDoc(
+        collection(db, 'ai_usage'),
+        stampOwnerFields(
+          {
+            user_gmail: user.gmail,
+            feature: 'ai_ad_studio',
+            ai_used: data.output.providerUsed || 'gemini-3.5-flash-lite',
+            tokens:
+              (data.output.scripts.s15.wordCount +
+                data.output.scripts.s30.wordCount +
+                data.output.scripts.s60.wordCount) *
+              3,
+            cost: data.creditsDeducted ?? 0.1,
+            status: 'success',
+            dialect: data.output.dialectKey,
+            created_at: serverTimestamp(),
+          },
+          currentUid
+        )
+      );
+    }
   } catch {
     // non-fatal usage logging
   }
@@ -756,35 +789,46 @@ export async function generateAdStudioScriptsClient(params: {
 }
 
 async function persistAdsToFirestoreInBackground(uid: string, ads: RealAdRecord[]): Promise<void> {
+  const activeUid = auth.currentUser?.uid;
+  if (!activeUid || activeUid !== uid) {
+    return;
+  }
+
   await Promise.allSettled(
     ads.map(async (ad) => {
-      const storedMediaUrl = await archiveMediaToFirebaseStorage(uid, ad.media_url, ad.media_type);
+      const storedMediaUrl = await archiveMediaToFirebaseStorage(activeUid, ad.media_url, ad.media_type);
       const safeDays = Math.min(10000, Math.max(0, Math.floor(Number(ad.days_running) || 1)));
       const safeMediaUrl = sanitizeHttpsMediaUrl(storedMediaUrl);
       try {
-        await addDoc(collection(db, 'ads'), {
-          advertiser_name: (ad.advertiser_name || 'Meta Advertiser').slice(0, 200),
-          ad_text: (ad.ad_text || 'إعلان بدون نص وصفي').slice(0, 5000),
-          media_url: safeMediaUrl,
-          media_type: ad.media_type,
-          country: ad.country,
-          platform: ad.platform,
-          start_date: String(ad.start_date || new Date().toISOString().slice(0, 10)).slice(0, 64),
-          days_running: safeDays,
-          ad_library_url: String(ad.ad_library_url || 'https://www.facebook.com/ads/library/').slice(0, 1000),
-          price: typeof ad.price === 'number' && Number.isFinite(ad.price) ? ad.price : null,
-          previous_price: null,
-          currency: String(ad.currency || 'USD').slice(0, 10),
-          cod_detected: Boolean(ad.cod_detected),
-          category: String(ad.category || 'Gadgets').slice(0, 64),
-          dialect: String(ad.dialect || 'egyptian').slice(0, 32),
-          video_type: ad.video_type,
-          is_top10: false,
-          top10_region: '',
-          source: ad.source,
-          fetched_by: uid,
-          created_at: serverTimestamp(),
-        });
+        await addDoc(
+          collection(db, 'ads'),
+          stampOwnerFields(
+            {
+              advertiser_name: (ad.advertiser_name || 'Meta Advertiser').slice(0, 200),
+              ad_text: (ad.ad_text || 'إعلان بدون نص وصفي').slice(0, 5000),
+              media_url: safeMediaUrl,
+              media_type: ad.media_type,
+              country: ad.country,
+              platform: ad.platform,
+              start_date: String(ad.start_date || new Date().toISOString().slice(0, 10)).slice(0, 64),
+              days_running: safeDays,
+              ad_library_url: String(ad.ad_library_url || 'https://www.facebook.com/ads/library/').slice(0, 1000),
+              price: typeof ad.price === 'number' && Number.isFinite(ad.price) ? ad.price : null,
+              previous_price: null,
+              currency: String(ad.currency || 'USD').slice(0, 10),
+              cod_detected: Boolean(ad.cod_detected),
+              category: String(ad.category || 'Gadgets').slice(0, 64),
+              dialect: String(ad.dialect || 'egyptian').slice(0, 32),
+              video_type: ad.video_type,
+              is_top10: false,
+              top10_region: '',
+              source: ad.source,
+              created_at: serverTimestamp(),
+            },
+            activeUid,
+            { includeUid: false, includeFetchedBy: true }
+          )
+        );
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, 'ads');
       }
@@ -1292,19 +1336,23 @@ export async function finalizeSaturationCalculatorScan(params: {
 }
 
 export async function fetchRealAdsForTrendPredictor(countryCode: string): Promise<RealAdDoc[]> {
-  if (!auth.currentUser) return [];
+  const activeUid = auth.currentUser?.uid;
+  if (!activeUid) return [];
+
   const cleanCountry = String(countryCode || TREND_ALL_COUNTRIES_CODE).trim().toUpperCase();
-  const q =
-    cleanCountry === TREND_ALL_COUNTRIES_CODE
-      ? query(collection(db, 'ads'), limit(500))
-      : query(collection(db, 'ads'), where('country', '==', cleanCountry), limit(500));
+  const q = query(collection(db, 'ads'), where('userId', '==', activeUid), limit(500));
 
   try {
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
+    const docs = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<RealAdDoc, 'id'>),
     }));
+    const owned = filterRecordsByOwner(docs, activeUid);
+    if (cleanCountry === TREND_ALL_COUNTRIES_CODE) {
+      return owned;
+    }
+    return owned.filter((ad) => String(ad.country || '').trim().toUpperCase() === cleanCountry);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
@@ -1421,17 +1469,25 @@ export async function calculateTrendForecastClient(params: {
 
   if (data.result.status === 'ok') {
     try {
-      await addDoc(collection(db, 'ai_usage'), {
-        uid: user.uid,
-        user_gmail: user.gmail,
-        feature: 'trend_predictor',
-        ai_used: 'gemini-3-8-flash',
-        tokens: data.result.totalAdsAnalyzed * 10,
-        cost: data.creditsDeducted ?? TREND_PREDICTOR_CREDIT_COST,
-        status: 'success',
-        dialect: country,
-        created_at: serverTimestamp(),
-      });
+      const currentUid = auth.currentUser?.uid;
+      if (currentUid && currentUid === user.uid) {
+        await addDoc(
+          collection(db, 'ai_usage'),
+          stampOwnerFields(
+            {
+              user_gmail: user.gmail,
+              feature: 'trend_predictor',
+              ai_used: 'gemini-3-8-flash',
+              tokens: data.result.totalAdsAnalyzed * 10,
+              cost: data.creditsDeducted ?? TREND_PREDICTOR_CREDIT_COST,
+              status: 'success',
+              dialect: country,
+              created_at: serverTimestamp(),
+            },
+            currentUid
+          )
+        );
+      }
     } catch {
       // non-fatal usage logging
     }

@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
-  COD_UNAVAILABLE_MSG_AR,
-  COD_UNAVAILABLE_MSG_EN,
   calculateCodProfit,
   calculatePrepaidProfit,
   compareCountriesForCod,
   getCodCountryDefaults,
 } from '../../utils/codProfit';
-import { getGlobalCountry } from '../../utils/globalCountries';
+import { getGlobalCountry, getLocalizedCountryName } from '../../utils/globalCountries';
+import { createT, getIntlLocale } from '../../utils/translations';
 import { GlobalCountrySelect } from '../GlobalCountrySelect';
 import { SupplierFinderPanel } from './SupplierFinderPanel';
 import type { Language, UserProfile } from '../../types';
@@ -31,7 +30,8 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
   liveCredits = null,
   onCreditsUpdated,
 }) => {
-  const isRtl = lang === 'ar' || lang === 'ur' || lang === 'fa';
+  const tr = createT(lang);
+  const intlLocale = getIntlLocale(lang);
 
   const [codCountry, setCodCountry] = useState(user.country || 'EG');
   const initialDef = useMemo(() => getCodCountryDefaults(user.country || 'EG'), [user.country]);
@@ -92,14 +92,10 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900">
-                {lang === 'ar'
-                  ? 'حاسبة الأرباح العالمية (COD & Prepaid — 195+ دولة)'
-                  : 'Global Profit Calculator (COD & Prepaid — 195+ Countries)'}
+                {tr('cod.title')}
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                {lang === 'ar'
-                  ? 'احسب صافي الربح للدفع عند الاستلام (COD) والدفع المسبق (Stripe / PayPal) لجميع دول العالم.'
-                  : 'Real net margin math for COD and Prepaid (Stripe / PayPal fees) across all 195+ countries.'}
+                {tr('cod.subtitle')}
               </p>
             </div>
             <div className="w-64">
@@ -112,14 +108,14 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
               data-testid="cod-unavailable-notice"
               className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-bold"
             >
-              {lang === 'ar' ? COD_UNAVAILABLE_MSG_AR : COD_UNAVAILABLE_MSG_EN}
+              {tr('cod.codUnavailableNotice')}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? `سعر البيع (${activeDef.currency})` : `Selling Price (${activeDef.currency})`}
+                {tr('cod.sellingPrice')} ({activeDef.currency})
               </label>
               <input
                 type="number"
@@ -130,7 +126,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? `تكلفة المورد (${activeDef.currency})` : `Supplier Cost (${activeDef.currency})`}
+                {tr('cod.supplierCost')} ({activeDef.currency})
               </label>
               <input
                 type="number"
@@ -141,7 +137,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? `الشحن (${activeDef.currency})` : `Shipping (${activeDef.currency})`}
+                {tr('cod.shippingCost')} ({activeDef.currency})
               </label>
               <input
                 type="number"
@@ -152,7 +148,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? 'نسبة المرتجع (%)' : 'Return Rate (%)'}
+                {tr('cod.returnRatePct')}
               </label>
               <input
                 type="number"
@@ -163,7 +159,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? `الإعلان CPA (${activeDef.currency})` : `Ad CPA (${activeDef.currency})`}
+                {tr('cod.adCpa')} ({activeDef.currency})
               </label>
               <input
                 type="number"
@@ -174,7 +170,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {isRtl ? 'رسوم Stripe/PayPal (%)' : 'Stripe/PayPal Fee (%)'}
+                {tr('cod.gatewayFeePct')}
               </label>
               <input
                 type="number"
@@ -193,22 +189,20 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
               className="p-5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2"
             >
               <div className="text-xs font-extrabold text-emerald-800">
-                {lang === 'ar'
-                  ? `💳 ربح الدفع المسبق (Prepaid — ${activeCountry.flag} ${activeCountry.nameAr})`
-                  : `💳 Prepaid Profit (${activeCountry.flag} ${activeCountry.nameEn})`}
+                💳 {tr('cod.prepaidProfit')} ({activeCountry.flag} {getLocalizedCountryName(activeCountry, lang)})
               </div>
               <div className="text-3xl font-extrabold font-mono text-emerald-900">
-                {prepaidResult.profitPerOrder.toLocaleString('en-US')} {activeDef.currency}
+                {prepaidResult.profitPerOrder.toLocaleString(intlLocale)} {activeDef.currency}
               </div>
               <div className="text-xs text-slate-700 font-semibold flex flex-wrap gap-3">
                 <span>
-                  {isRtl ? 'الهامش:' : 'Margin:'} {prepaidResult.marginPercent}%
+                  {tr('cod.margin')} {prepaidResult.marginPercent}%
                 </span>
                 <span>
-                  {isRtl ? 'رسوم البوابة:' : 'Gateway Fee:'} {prepaidResult.gatewayFeePerOrder} {activeDef.currency}
+                  {tr('cod.gatewayFee')} {prepaidResult.gatewayFeePerOrder} {activeDef.currency}
                 </span>
                 <span>
-                  {isRtl ? 'التعادل:' : 'Break-even:'} {prepaidResult.breakEvenPrice} {activeDef.currency}
+                  {tr('cod.breakEven')} {prepaidResult.breakEvenPrice} {activeDef.currency}
                 </span>
               </div>
             </div>
@@ -223,24 +217,22 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
               }`}
             >
               <div className="text-xs font-extrabold text-slate-800">
-                {lang === 'ar'
-                  ? `🚚 ربح الدفع عند الاستلام (COD)`
-                  : `🚚 Cash on Delivery (COD) Profit`}
+                🚚 {tr('cod.codProfit')}
               </div>
               {activeDef.codAvailable ? (
                 <>
                   <div className="text-3xl font-extrabold font-mono text-slate-900">
-                    {codResult.profitPerOrder.toLocaleString('en-US')} {activeDef.currency}
+                    {codResult.profitPerOrder.toLocaleString(intlLocale)} {activeDef.currency}
                   </div>
                   <div className="text-xs text-slate-700 font-semibold flex flex-wrap gap-3">
-                    <span>{isRtl ? 'الهامش:' : 'Margin:'} {codResult.marginPercent}%</span>
-                    <span>{isRtl ? 'نسبة التسليم:' : 'Delivery:'} {codResult.deliveryRate}%</span>
-                    <span>{isRtl ? 'التعادل:' : 'Break-even:'} {codResult.breakEvenPrice} {activeDef.currency}</span>
+                    <span>{tr('cod.margin')} {codResult.marginPercent}%</span>
+                    <span>{tr('cod.delivery')} {codResult.deliveryRate}%</span>
+                    <span>{tr('cod.breakEven')} {codResult.breakEvenPrice} {activeDef.currency}</span>
                   </div>
                 </>
               ) : (
                 <div className="text-sm font-bold text-slate-600 pt-2">
-                  {lang === 'ar' ? COD_UNAVAILABLE_MSG_AR : COD_UNAVAILABLE_MSG_EN}
+                  {tr('cod.codUnavailableNotice')}
                 </div>
               )}
             </div>
@@ -250,16 +242,16 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
         {/* Regional Comparison Table */}
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <h3 className="text-base font-extrabold text-slate-900">
-            {isRtl ? 'مقارنة الربحية عبر الأسواق الرئيسية (COD Benchmark)' : 'Key Markets COD Benchmark'}
+            {tr('cod.keyMarketsBenchmark')}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 text-xs">
-                  <th className="text-start py-2 px-3">{isRtl ? 'الدولة' : 'Country'}</th>
-                  <th className="text-start py-2 px-3">{isRtl ? 'الشحن' : 'Shipping'}</th>
-                  <th className="text-start py-2 px-3">{isRtl ? 'المرتجع' : 'Return %'}</th>
-                  <th className="text-start py-2 px-3">{isRtl ? 'ربح الطلب ($)' : 'Profit / Order ($)'}</th>
+                  <th className="text-start py-2 px-3">{tr('cod.countryCol')}</th>
+                  <th className="text-start py-2 px-3">{tr('cod.shippingCol')}</th>
+                  <th className="text-start py-2 px-3">{tr('cod.returnCol')}</th>
+                  <th className="text-start py-2 px-3">{tr('cod.profitOrderCol')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -268,7 +260,7 @@ export const CodCalculatorsModule: React.FC<CodCalculatorsModuleProps> = ({
                   return (
                     <tr key={row.countryCode} className="hover:bg-slate-50">
                       <td className="py-2.5 px-3 font-bold text-slate-900">
-                        {c.flag} {isRtl ? c.nameAr : c.nameEn}
+                        {c.flag} {getLocalizedCountryName(c, lang)}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-700">
                         {row.shippingCostLocal} {row.currency}

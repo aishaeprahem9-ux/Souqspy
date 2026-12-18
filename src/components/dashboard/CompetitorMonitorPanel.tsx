@@ -18,6 +18,8 @@ import {
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
+import { stampOwnerFields } from '../../utils/tenantIsolation';
+import { saveAdToUserCollections } from '../../services/userWorkspaceStore';
 import { ARAB_COUNTRIES, getArabCountry } from '../../utils/arabCountries';
 import { mergeAndDedupeAds } from '../../utils/adSearchAndError';
 import {
@@ -137,17 +139,25 @@ export const CompetitorMonitorPanel: React.FC<CompetitorMonitorPanelProps> = ({
   } | null>(null);
 
   useEffect(() => {
+    setDbAds([]);
+    setExtraLiveAds([]);
+    setLiveCheckedCounts({});
+    setFavoritedAdIds(new Set());
+    setFailedCheckAlert(null);
+    setCheckModalState(null);
+    setFeedbackBanner(null);
+
     const savedFromFirestore = existingPhoneDoc?.account_name?.trim() || '';
     let savedFromStorage = '';
     try {
-      savedFromStorage = window.localStorage.getItem(`${PHONE_STORAGE_PREFIX}${user.uid}`) || '';
+      savedFromStorage = user.uid
+        ? window.localStorage.getItem(`${PHONE_STORAGE_PREFIX}${user.uid}`) || ''
+        : '';
     } catch {
       savedFromStorage = '';
     }
     const resolved = savedFromFirestore || savedFromStorage;
-    if (resolved) {
-      setWaPhoneInput((prev) => (prev ? prev : resolved));
-    }
+    setWaPhoneInput(resolved);
   }, [existingPhoneDoc, user.uid]);
 
   useEffect(() => {
@@ -203,20 +213,25 @@ export const CompetitorMonitorPanel: React.FC<CompetitorMonitorPanelProps> = ({
         } catch {
           // ignore localStorage restriction
         }
-        if (auth.currentUser) {
+        if (auth.currentUser && auth.currentUser.uid === user.uid) {
           if (existingPhoneDoc) {
             await updateDoc(doc(db, 'connected_accounts', existingPhoneDoc.id), {
               account_name: validation.cleaned,
               country: user.country || 'EG',
             });
           } else {
-            await addDoc(collection(db, 'connected_accounts'), {
-              uid: user.uid,
-              platform: WHATSAPP_ALERTS_ACCOUNT_PLATFORM,
-              account_name: validation.cleaned,
-              country: user.country || 'EG',
-              created_at: serverTimestamp(),
-            });
+            await addDoc(
+              collection(db, 'connected_accounts'),
+              stampOwnerFields(
+                {
+                  platform: WHATSAPP_ALERTS_ACCOUNT_PLATFORM,
+                  account_name: validation.cleaned,
+                  country: user.country || 'EG',
+                  created_at: serverTimestamp(),
+                },
+                user.uid
+              )
+            );
           }
         }
       }
@@ -280,6 +295,8 @@ export const CompetitorMonitorPanel: React.FC<CompetitorMonitorPanelProps> = ({
           is_top10: false,
           top10_region: '',
           source: 'apify',
+          userId: user.uid,
+          ownerId: user.uid,
           fetched_by: user.uid,
         }));
         if (mapped.length > 0) {
@@ -385,31 +402,48 @@ export const CompetitorMonitorPanel: React.FC<CompetitorMonitorPanelProps> = ({
       }
 
       // 2. Persist competitor into Firestore alerts (+ followed_competitors) BEFORE charging
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+        setFeedbackBanner({
+          type: 'error',
+          text: 'يرجى تسجيل الدخول بحساب Google أولاً',
+        });
+        return;
+      }
       let createdAlertRefId: string | null = null;
       let createdFollowedRefId: string | null = null;
       try {
-        const alertDocRef = await addDoc(collection(db, 'alerts'), {
-          uid: user.uid,
-          competitor_name: cleanName,
-          country: targetCountry,
-          last_ad_count: resolvedAdCount,
-          new_ads_found: 0,
-          created_at: serverTimestamp(),
-          updated_at: serverTimestamp(),
-        });
+        const alertDocRef = await addDoc(
+          collection(db, 'alerts'),
+          stampOwnerFields(
+            {
+              competitor_name: cleanName,
+              country: targetCountry,
+              last_ad_count: resolvedAdCount,
+              new_ads_found: 0,
+              created_at: serverTimestamp(),
+              updated_at: serverTimestamp(),
+            },
+            user.uid
+          )
+        );
         createdAlertRefId = alertDocRef.id;
 
         const alreadyFollowed = followedCompetitors.some(
           (fc) => normalizeCompetitorName(fc.competitor_name) === normalizeCompetitorName(cleanName)
         );
         if (!alreadyFollowed) {
-          const fcRef = await addDoc(collection(db, 'followed_competitors'), {
-            uid: user.uid,
-            competitor_name: cleanName,
-            country: targetCountry,
-            platform: 'Facebook',
-            created_at: serverTimestamp(),
-          });
+          const fcRef = await addDoc(
+            collection(db, 'followed_competitors'),
+            stampOwnerFields(
+              {
+                competitor_name: cleanName,
+                country: targetCountry,
+                platform: 'Facebook',
+                created_at: serverTimestamp(),
+              },
+              user.uid
+            )
+          );
           createdFollowedRefId = fcRef.id;
         }
       } catch (fsErr) {
@@ -504,24 +538,25 @@ export const CompetitorMonitorPanel: React.FC<CompetitorMonitorPanelProps> = ({
 
   const handleAddModalAdToFavorites = async (ad: RealAdDoc) => {
     if (favoritedAdIds.has(ad.id) || savingFavAdId === ad.id) return;
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     setSavingFavAdId(ad.id);
     try {
-      if (auth.currentUser) {
-        await addDoc(collection(db, 'favorites'), {
-          uid: user.uid,
-          ad_id: ad.id,
+      await saveAdToUserCollections({
+        uid: user.uid,
+        collectionName: 'منافسين مراقبين',
+        ad: {
+          id: ad.id,
           advertiser_name: ad.advertiser_name,
           ad_text: (ad.ad_text || '').slice(0, 1000),
           media_url: ad.media_url || null,
           media_type: ad.media_type || 'image',
           country: ad.country || 'EG',
           platform: ad.platform || 'Facebook',
-          ad_library_url: ad.ad_library_url || null,
+          ad_library_url: ad.ad_library_url || 'https://www.facebook.com/ads/library/',
           price: typeof ad.price === 'number' ? ad.price : null,
           currency: ad.currency || 'EGP',
-          created_at: serverTimestamp(),
-        });
-      }
+        },
+      });
       setFavoritedAdIds((prev) => {
         const next = new Set(prev);
         next.add(ad.id);

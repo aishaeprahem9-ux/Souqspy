@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
-import { Plus, Share2 } from 'lucide-react';
-import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import React, { useEffect, useState } from 'react';
+import { ExternalLink, Plus } from 'lucide-react';
+import { auth } from '../../firebase';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
+import {
+  createFavoriteGroupScoped,
+  deleteSavedAdScoped,
+  moveFavoriteGroupScoped,
+} from '../../services/userWorkspaceStore';
 import { CompetitorMonitorPanel } from './CompetitorMonitorPanel';
 import type { PlanId } from '../../utils/pricing';
 import type {
@@ -55,8 +59,14 @@ export const WorkspaceToolsModule: React.FC<WorkspaceToolsModuleProps> = ({
   const [newCollectionName, setNewCollectionName] = useState('');
   const [activeCollectionFilter, setActiveCollectionFilter] = useState<string>('ALL');
 
+  useEffect(() => {
+    setNewCollectionName('');
+    setActiveCollectionFilter('ALL');
+  }, [user.uid]);
+
   const handleCreateCollection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     const trimmed = newCollectionName.trim().slice(0, 100);
     if (!trimmed) return;
     if (collections.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
@@ -65,11 +75,7 @@ export const WorkspaceToolsModule: React.FC<WorkspaceToolsModuleProps> = ({
       return;
     }
     try {
-      await addDoc(collection(db, 'collections'), {
-        uid: user.uid,
-        name: trimmed,
-        created_at: serverTimestamp(),
-      });
+      await createFavoriteGroupScoped({ uid: user.uid, name: trimmed });
       setNewCollectionName('');
       setActiveCollectionFilter(trimmed);
     } catch (err) {
@@ -184,8 +190,11 @@ export const WorkspaceToolsModule: React.FC<WorkspaceToolsModuleProps> = ({
                   aria-label={isRtl ? 'نقل للمجموعة' : 'Collection'}
                   value={fav.collection_name}
                   onChange={async (e) => {
-                    await updateDoc(doc(db, 'favorites', fav.id), {
-                      collection_name: e.target.value,
+                    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+                    await moveFavoriteGroupScoped({
+                      uid: user.uid,
+                      favoriteId: fav.id,
+                      collectionName: e.target.value,
                     });
                   }}
                   className="px-2 py-1 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded"
@@ -201,20 +210,25 @@ export const WorkspaceToolsModule: React.FC<WorkspaceToolsModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">{fav.advertiser_name || 'Saved Ad'}</h3>
               <p className="text-xs text-slate-600 line-clamp-3">{fav.ad_text}</p>
               <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                {fav.ad_library_url ? (
+                  <a
+                    href={fav.ad_library_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{isRtl ? 'فتح الإعلان' : 'Open Ad'}</span>
+                  </a>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
-                  onClick={async () => {
-                    await updateDoc(doc(db, 'favorites', fav.id), { is_shared: true });
-                    navigator.clipboard?.writeText(`${window.location.origin}/?fav=${fav.id}`);
+                  onClick={() => {
+                    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+                    void deleteSavedAdScoped({ uid: user.uid, favoriteId: fav.id });
                   }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'نسخ رابط المشاركة' : 'Share Link'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteDoc(doc(db, 'favorites', fav.id))}
                   className="text-xs text-red-600 hover:underline"
                 >
                   {isRtl ? 'حذف' : 'Remove'}

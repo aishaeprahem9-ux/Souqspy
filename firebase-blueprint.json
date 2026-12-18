@@ -51,6 +51,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "gmail": { "type": "string", "maxLength": 200 },
         "plan": { "type": "string", "enum": ["STARTER", "PRO", "AGENCY"] },
         "amount": { "type": "number" },
@@ -97,6 +99,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "user_id": { "type": "string", "maxLength": 32 },
         "user_name": { "type": "string", "maxLength": 120 },
         "user_gmail": { "type": "string", "maxLength": 200 },
@@ -107,7 +111,7 @@
         "created_at_iso": { "type": "string", "maxLength": 64 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "user_id", "user_name", "plan", "message", "escalated_to_owner", "owner_whatsapp", "created_at_iso", "created_at"]
+      "required": ["uid", "userId", "ownerId", "user_id", "user_name", "plan", "message", "escalated_to_owner", "owner_whatsapp", "created_at_iso", "created_at"]
     },
     "PaymentManual": {
       "title": "PaymentManual",
@@ -115,6 +119,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "user_id": { "type": "string", "maxLength": 32 },
         "user_name": { "type": "string", "maxLength": 120 },
         "gmail": { "type": "string", "maxLength": 200 },
@@ -166,9 +172,11 @@
         "top10_region": { "type": "string", "maxLength": 32 },
         "source": { "type": "string", "enum": ["proxy", "apify"] },
         "fetched_by": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["advertiser_name", "ad_text", "country", "platform", "start_date", "days_running", "ad_library_url", "fetched_by", "created_at"]
+      "required": ["advertiser_name", "ad_text", "country", "platform", "start_date", "days_running", "ad_library_url", "fetched_by", "userId", "ownerId", "created_at"]
     },
     "Favorite": {
       "title": "Favorite",
@@ -176,17 +184,43 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "collection_name": { "type": "string", "maxLength": 100 },
         "ad_id": { "type": "string", "maxLength": 128 },
         "advertiser_name": { "type": "string", "maxLength": 200 },
-        "ad_text": { "type": "string", "maxLength": 2000 },
+        "ad_text": { "type": "string", "maxLength": 5000 },
         "media_url": { "type": "string", "maxLength": 1200 },
         "country": { "type": "string", "maxLength": 10 },
         "ad_library_url": { "type": "string", "maxLength": 1000 },
         "is_shared": { "type": "boolean" },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "collection_name", "ad_id", "created_at"]
+      "required": ["uid", "userId", "ownerId", "collection_name", "ad_id", "created_at"]
+    },
+    "SavedAd": {
+      "title": "SavedAd",
+      "description": "Tenant-isolated saved ad record in saved_ads collection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "collection_name": { "type": "string", "maxLength": 100 },
+        "ad_id": { "type": "string", "maxLength": 128 },
+        "advertiser_name": { "type": "string", "maxLength": 200 },
+        "ad_text": { "type": "string", "maxLength": 5000 },
+        "media_url": { "type": "string", "maxLength": 1200 },
+        "media_type": { "type": "string", "enum": ["image", "video"] },
+        "country": { "type": "string", "maxLength": 10 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "ad_library_url": { "type": "string", "maxLength": 1000 },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "is_shared": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "ownerId", "collection_name", "ad_id", "created_at"]
     },
     "Alert": {
       "title": "Alert",
@@ -194,6 +228,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "competitor_name": { "type": "string", "maxLength": 200 },
         "country": { "type": "string", "maxLength": 10 },
         "last_ad_count": { "type": "number" },
@@ -201,7 +237,7 @@
         "created_at": { "type": "string", "format": "date-time" },
         "updated_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "competitor_name", "country", "created_at"]
+      "required": ["uid", "userId", "ownerId", "competitor_name", "country", "created_at"]
     },
     "DiscountCode": {
       "title": "DiscountCode",
@@ -237,16 +273,18 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "user_gmail": { "type": "string", "maxLength": 200 },
         "feature": { "type": "string", "maxLength": 100 },
-        "ai_used": { "type": "string", "enum": ["gemini-3-8-flash", "deepseek-v4-1-flash-1017", "gpt-6-luna", "ergo-1-0", "failed"] },
+        "ai_used": { "type": "string", "maxLength": 64 },
         "tokens": { "type": "number" },
         "cost": { "type": "number" },
         "status": { "type": "string", "enum": ["success", "fallback", "error"] },
         "dialect": { "type": "string", "maxLength": 32 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "user_gmail", "feature", "ai_used", "tokens", "cost", "status", "created_at"]
+      "required": ["uid", "userId", "ownerId", "user_gmail", "feature", "ai_used", "tokens", "cost", "status", "created_at"]
     },
     "ConnectedAccount": {
       "title": "ConnectedAccount",
@@ -254,12 +292,14 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "platform": { "type": "string", "maxLength": 40 },
         "account_name": { "type": "string", "maxLength": 200 },
         "country": { "type": "string", "maxLength": 10 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "platform", "account_name", "country", "created_at"]
+      "required": ["uid", "userId", "ownerId", "platform", "account_name", "country", "created_at"]
     },
     "PlatformSetting": {
       "title": "PlatformSetting",
@@ -278,6 +318,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "maxLength": 200 },
         "product_name": { "type": "string", "maxLength": 200 },
         "price": { "type": "number" },
@@ -293,7 +335,7 @@
         "orders_count": { "type": "number" },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "title", "product_name", "price", "currency", "headline", "published", "created_at"]
+      "required": ["uid", "userId", "ownerId", "title", "product_name", "price", "currency", "headline", "published", "created_at"]
     },
     "Collection": {
       "title": "Collection",
@@ -301,10 +343,61 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "name", "created_at"]
+      "required": ["uid", "userId", "ownerId", "name", "created_at"]
+    },
+    "FavoriteGroup": {
+      "title": "FavoriteGroup",
+      "description": "Tenant-isolated favorite group in favorite_groups collection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "ownerId", "name", "created_at"]
+    },
+    "SavedSearch": {
+      "title": "SavedSearch",
+      "description": "User saved search preset strictly isolated by userId/ownerId.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "query": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 10 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 64 },
+        "dialect": { "type": "string", "maxLength": 40 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "ownerId", "query", "country", "created_at"]
+    },
+    "SearchHistory": {
+      "title": "SearchHistory",
+      "description": "User search history log strictly isolated by userId/ownerId.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "query": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 10 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 64 },
+        "dialect": { "type": "string", "maxLength": 40 },
+        "results_count": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "ownerId", "query", "country", "results_count", "created_at"]
     },
     "FollowedCompetitor": {
       "title": "FollowedCompetitor",
@@ -312,12 +405,14 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
         "competitor_name": { "type": "string", "maxLength": 200 },
         "country": { "type": "string", "maxLength": 10 },
         "platform": { "type": "string", "maxLength": 40 },
         "created_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "competitor_name", "country", "created_at"]
+      "required": ["uid", "userId", "ownerId", "competitor_name", "country", "created_at"]
     },
     "UserCounter": {
       "title": "UserCounter",
@@ -361,9 +456,13 @@
     "/support_tickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Customer support chatbot complaints escalated to owner WhatsApp" },
     "/subscriptions/{subId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "Activated paid subscriptions" },
     "/payments_manual/{paymentId}": { "schema": { "$ref": "#/entities/PaymentManual" }, "description": "Manual WhatsApp payment proofs" },
-    "/ads/{adId}": { "schema": { "$ref": "#/entities/Ad" }, "description": "Real ads scraped via Proxy/Apify" },
+    "/ads/{adId}": { "schema": { "$ref": "#/entities/Ad" }, "description": "Real ads scraped via Proxy/Apify strictly isolated by userId/ownerId" },
     "/favorites/{favId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "User saved ad collections" },
+    "/saved_ads/{savedAdId}": { "schema": { "$ref": "#/entities/SavedAd" }, "description": "User saved ads strictly isolated by userId/ownerId" },
     "/collections/{collectionId}": { "schema": { "$ref": "#/entities/Collection" }, "description": "User-created favorite collections" },
+    "/favorite_groups/{groupId}": { "schema": { "$ref": "#/entities/FavoriteGroup" }, "description": "User favorite groups strictly isolated by userId/ownerId" },
+    "/saved_searches/{searchId}": { "schema": { "$ref": "#/entities/SavedSearch" }, "description": "User saved searches strictly isolated by userId/ownerId" },
+    "/search_history/{historyId}": { "schema": { "$ref": "#/entities/SearchHistory" }, "description": "User search history strictly isolated by userId/ownerId" },
     "/followed_competitors/{competitorId}": { "schema": { "$ref": "#/entities/FollowedCompetitor" }, "description": "Competitors followed by the user" },
     "/alerts/{alertId}": { "schema": { "$ref": "#/entities/Alert" }, "description": "Competitor alert watchers" },
     "/discount_codes/{codeId}": { "schema": { "$ref": "#/entities/DiscountCode" }, "description": "Discount promo codes" },

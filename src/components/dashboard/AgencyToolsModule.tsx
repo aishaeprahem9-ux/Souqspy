@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Download, FileText, Loader2, Plus, Printer, Trash2, Users } from 'lucide-react';
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { auth, db } from '../../firebase';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
+import { stampOwnerFields } from '../../utils/tenantIsolation';
 import { getArabCountry } from '../../utils/arabCountries';
 import { GLOBAL_COUNTRIES } from '../../utils/globalCountries';
 import { formatDisplayDate } from '../../utils/userPersistence';
@@ -131,6 +132,18 @@ export const AgencyToolsModule: React.FC<AgencyToolsModuleProps> = ({
   const [pdfDownloadName, setPdfDownloadName] = useState<string>('');
 
   useEffect(() => {
+    setBrandNameInput(whiteLabelDoc?.account_name || '');
+    setBrandCountry(whiteLabelDoc?.country || user.country || 'EG');
+    setBrandBanner(null);
+    setMemberName('');
+    setMemberEmail('');
+    setTeamError(null);
+    setReportClientName('');
+    setReportNotes('');
+    setPdfBanner(null);
+  }, [user.uid]);
+
+  useEffect(() => {
     return () => {
       if (pdfDownloadUrl) {
         URL.revokeObjectURL(pdfDownloadUrl);
@@ -211,19 +224,29 @@ export const AgencyToolsModule: React.FC<AgencyToolsModuleProps> = ({
             country: brandCountry,
             alreadyActivated,
           });
-        } else if (whiteLabelDoc) {
-          await updateDoc(doc(db, 'connected_accounts', whiteLabelDoc.id), {
-            account_name: trimmed,
-            country: brandCountry,
-          });
         } else {
-          await addDoc(collection(db, 'connected_accounts'), {
-            uid: user.uid,
-            platform: 'WhiteLabel:Brand',
-            account_name: trimmed,
-            country: brandCountry,
-            created_at: serverTimestamp(),
-          });
+          if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+            throw new Error('AUTH_REQUIRED');
+          }
+          if (whiteLabelDoc) {
+            await updateDoc(doc(db, 'connected_accounts', whiteLabelDoc.id), {
+              account_name: trimmed,
+              country: brandCountry,
+            });
+          } else {
+            await addDoc(
+              collection(db, 'connected_accounts'),
+              stampOwnerFields(
+                {
+                  platform: 'WhiteLabel:Brand',
+                  account_name: trimmed,
+                  country: brandCountry,
+                  created_at: serverTimestamp(),
+                },
+                user.uid
+              )
+            );
+          }
         }
 
         // 3. Commit billing AFTER save succeeded
@@ -410,15 +433,21 @@ export const AgencyToolsModule: React.FC<AgencyToolsModuleProps> = ({
         setTeamError(isRtl ? 'أدخل اسم العضو وبريده الإلكتروني الصحيح.' : 'Enter valid member name and email.');
         return;
       }
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
       setTeamSaving(true);
       try {
-        await addDoc(collection(db, 'connected_accounts'), {
-          uid: user.uid,
-          platform: 'Team:Member',
-          account_name: `${cleanName} | ${cleanEmail}`.slice(0, 200),
-          country: user.country || 'EG',
-          created_at: serverTimestamp(),
-        });
+        await addDoc(
+          collection(db, 'connected_accounts'),
+          stampOwnerFields(
+            {
+              platform: 'Team:Member',
+              account_name: `${cleanName} | ${cleanEmail}`.slice(0, 200),
+              country: user.country || 'EG',
+              created_at: serverTimestamp(),
+            },
+            user.uid
+          )
+        );
         setMemberName('');
         setMemberEmail('');
       } catch (err) {

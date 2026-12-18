@@ -15,7 +15,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
+import { stampOwnerFields } from '../utils/tenantIsolation';
 import {
   FIXED_USD_PLAN_PRICES,
   computeDynamicEgpPrices,
@@ -183,7 +184,7 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
     setPaymentError(null);
     setPaymentSuccess(null);
 
-    if (!user) {
+    if (!user || !auth.currentUser || auth.currentUser.uid !== user.uid) {
       setPaymentError(
         isRtl ? 'يرجى تسجيل الدخول بحساب Google أولاً' : 'Please sign in with Google first'
       );
@@ -229,25 +230,30 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({
         }
       }
 
-      await addDoc(collection(db, 'payments_manual'), {
-        uid: user.uid,
-        user_id: user.user_id || '',
-        user_name: senderName.trim() || user.name || '',
-        gmail: user.gmail,
-        plan: selectedPlan,
-        amount: displayAmount,
-        currency: displayCurrency,
-        method: activeMethod.name,
-        method_id: activeMethod.id,
-        wallet_snapshot: activeMethod.wallet_number,
-        network_snapshot: activeMethod.network || '',
-        screenshot_url: screenshotUrl,
-        cloudinary_url: screenshotUrl,
-        public_id: publicId,
-        transfer_time: txReference.trim(),
-        status: 'pending',
-        created_at: serverTimestamp(),
-      });
+      await addDoc(
+        collection(db, 'payments_manual'),
+        stampOwnerFields(
+          {
+            user_id: user.user_id || '',
+            user_name: senderName.trim() || user.name || '',
+            gmail: user.gmail,
+            plan: selectedPlan,
+            amount: displayAmount,
+            currency: displayCurrency,
+            method: activeMethod.name,
+            method_id: activeMethod.id,
+            wallet_snapshot: activeMethod.wallet_number,
+            network_snapshot: activeMethod.network || '',
+            screenshot_url: screenshotUrl,
+            cloudinary_url: screenshotUrl,
+            public_id: publicId,
+            transfer_time: txReference.trim(),
+            status: 'pending',
+            created_at: serverTimestamp(),
+          },
+          user.uid
+        )
+      );
 
       setPaymentSuccess(
         isRtl

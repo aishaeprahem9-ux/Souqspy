@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Search, AlertCircle, TrendingDown } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search, AlertCircle, TrendingDown, Bookmark, History, Trash2 } from 'lucide-react';
+import { auth } from '../../firebase';
 import {
   ALL_ARAB_COUNTRY_CODES,
   expandDialectSynonyms,
@@ -13,14 +14,19 @@ import {
   type DailyPaidSearchSummary,
 } from '../../services/apiClient';
 import {
+  deleteSavedSearchFromFirestore,
+  deleteSearchHistoryFromFirestore,
+  recordSearchHistoryToFirestore,
+  saveUserSearchToFirestore,
+} from '../../services/userWorkspaceStore';
+import {
   buildAccurateSearchFeedback,
   buildAdIdentityKey,
-  computeExactDaysRunning,
   diagnoseHiddenFilters,
-  EMPTY_NO_RESULTS_AR,
-  EMPTY_NO_RESULTS_EN,
   filterAndSortAds,
-  FRIENDLY_LOAD_ERROR_AR,
+  getBlockerLabel,
+  getEmptyNoResults,
+  getFriendlyLoadError,
   resolveAdEffectivePrice,
   sanitizeUserErrorMessage,
   type FilterDiagnosticBlockerKey,
@@ -35,9 +41,22 @@ import {
   recordIrrelevantFeedback,
 } from '../../utils/relevanceEngine';
 import { getLocale } from '../../utils/i18n';
+import {
+  createT,
+  getCategoryLabel,
+  getDialectLabel,
+  getVideoFormatLabel,
+} from '../../utils/translations';
 import { SaturationCalculatorPanel } from './SaturationCalculatorPanel';
 import { AdvertiserSpyPanel } from './AdvertiserSpyPanel';
-import type { FollowedCompetitorDoc, Language, RealAdDoc, UserProfile } from '../../types';
+import type {
+  FollowedCompetitorDoc,
+  Language,
+  RealAdDoc,
+  SavedSearchDoc,
+  SearchHistoryDoc,
+  UserProfile,
+} from '../../types';
 
 interface AdsIntelligenceModuleProps {
   activeSubTab: 'search' | 'saturation' | 'price-tracker' | 'influencers';
@@ -50,6 +69,8 @@ interface AdsIntelligenceModuleProps {
   enabledCountries?: string[];
   ads: RealAdDoc[];
   followedCompetitors: FollowedCompetitorDoc[];
+  savedSearches?: SavedSearchDoc[];
+  searchHistory?: SearchHistoryDoc[];
   dailyPaidSearches?: DailyPaidSearchSummary | null;
   onCreditsUpdated?: (remainingCredits?: number, dailyPaidSearches?: DailyPaidSearchSummary | null) => void;
   onAdsLoaded?: (newAds: RealAdDoc[]) => void;
@@ -69,6 +90,8 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
   enabledCountries,
   ads,
   followedCompetitors,
+  savedSearches = [],
+  searchHistory = [],
   dailyPaidSearches,
   onCreditsUpdated,
   onAdsLoaded,
@@ -76,7 +99,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
   onFollowCompetitor,
   onUpdatePrice,
 }) => {
-  const isRtl = lang === 'ar';
+  const tr = createT(lang);
   const locale = getLocale(lang);
   const resolvedCountryCodes = useMemo(
     () => resolveEnabledCountries(enabledCountries, expandAllCountries),
@@ -86,7 +109,6 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
     () => getActiveArabCountries(resolvedCountryCodes),
     [resolvedCountryCodes]
   );
-  const all22Active = resolvedCountryCodes.length === ALL_ARAB_COUNTRY_CODES.length;
   const initialCountry = isCountryActiveForScraping(user.country || 'EG', resolvedCountryCodes)
     ? user.country || 'EG'
     : activeCountries[0]?.code || 'EG';
@@ -95,9 +117,11 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
   const [displayCurrencyMode, setDisplayCurrencyMode] = useState<'AUTO' | DisplayCurrency>('AUTO');
   const effectiveDisplayCurrency: DisplayCurrency =
     displayCurrencyMode === 'AUTO' ? getAutoDisplayCurrency(country) : displayCurrencyMode;
-  const [irrelevantFeedbackMap, setIrrelevantFeedbackMap] = useState(() => loadIrrelevantFeedback());
+  const [irrelevantFeedbackMap, setIrrelevantFeedbackMap] = useState(() => loadIrrelevantFeedback(user.uid));
   const [visibleCount, setVisibleCount] = useState(50);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [savedSearchNotice, setSavedSearchNotice] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<'all' | 'Facebook' | 'Instagram' | 'TikTok'>('all');
   const [daysFilter, setDaysFilter] = useState<number>(0);
   const [codFilter, setCodFilter] = useState<'all' | 'yes' | 'no'>('all');
@@ -159,11 +183,48 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
     }
   };
 
+  useEffect(() => {
+    setSearchError(null);
+    setLastSearchSummary(null);
+    setLastSearchCachedAt(null);
+    setLoadMoreError(null);
+    setSavedSearchNotice(null);
+    setIrrelevantFeedbackMap(loadIrrelevantFeedback(user.uid));
+  }, [user.uid]);
+
+  const handleSaveCurrentSearch = async () => {
+    const cleanQuery = query.trim();
+    if (!cleanQuery || !auth.currentUser || auth.currentUser.uid !== user.uid || savingSearch) return;
+    setSavingSearch(true);
+    setSavedSearchNotice(null);
+    try {
+      await saveUserSearchToFirestore({
+        uid: user.uid,
+        title: `${cleanQuery} (${country})`,
+        query: cleanQuery,
+        country,
+        platform: platformFilter === 'all' ? 'ALL' : platformFilter,
+        category: categoryFilter === 'all' ? 'ALL' : categoryFilter,
+        dialect: dialectFilter === 'all' ? effectiveDialect : dialectFilter,
+      });
+      setSavedSearchNotice(tr('common.saved'));
+      setTimeout(() => setSavedSearchNotice(null), 2000);
+    } catch {
+      // ignore non-fatal save errors
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
   const handleLiveSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     setSearchError(null);
     setLastSearchSummary(null);
     if (!query.trim()) return;
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      setSearchError(getFriendlyLoadError(lang));
+      return;
+    }
 
     setSearching(true);
     try {
@@ -181,7 +242,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
 
       if (res.error) {
         onCreditsUpdated?.(res.remainingCredits, res.dailyPaidSearches);
-        setSearchError(sanitizeUserErrorMessage(res.error, FRIENDLY_LOAD_ERROR_AR));
+        setSearchError(sanitizeUserErrorMessage(res.error, getFriendlyLoadError(lang)));
       } else {
         onCreditsUpdated?.(res.remainingCredits, res.dailyPaidSearches);
         if (typeof res.cachedAt === 'number') {
@@ -194,12 +255,24 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
           previous_price: null,
           is_top10: false,
           top10_region: '',
+          userId: user.uid,
+          ownerId: user.uid,
           fetched_by: user.uid,
         }));
 
         if (mappedDocs.length > 0) {
           onAdsLoaded?.(mappedDocs);
         }
+
+        void recordSearchHistoryToFirestore({
+          uid: user.uid,
+          query: searchTerm,
+          country,
+          platform: platformFilter === 'all' ? 'ALL' : platformFilter,
+          category: categoryFilter === 'all' ? 'ALL' : categoryFilter,
+          dialect: effectiveDialect,
+          resultsCount: mappedDocs.length,
+        }).catch(() => {});
 
         const adKeys = new Set(mappedDocs.map((ad) => buildAdIdentityKey(ad)));
         setVisibleCount(50);
@@ -216,7 +289,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
         });
       }
     } catch (err) {
-      setSearchError(sanitizeUserErrorMessage(err, FRIENDLY_LOAD_ERROR_AR));
+      setSearchError(sanitizeUserErrorMessage(err, getFriendlyLoadError(lang)));
     } finally {
       setSearching(false);
     }
@@ -282,7 +355,8 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
   const searchFeedback = useMemo(() => {
     if (!lastSearchSummary) return null;
     return buildAccurateSearchFeedback({
-      isRtl,
+      isRtl: lang === 'ar',
+      lang,
       displayedCount: filteredAds.length,
       rawReturnedCount: lastSearchSummary.rawReturnedCount,
       fromCache: lastSearchSummary.fromCache,
@@ -290,8 +364,9 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
       creditsDeducted: lastSearchSummary.creditsDeducted,
       serverMessage: lastSearchSummary.serverMessage,
       hiddenByFilters: hiddenFilterDiagnosis,
+      filterOptions,
     });
-  }, [lastSearchSummary, filteredAds.length, isRtl, hiddenFilterDiagnosis]);
+  }, [lastSearchSummary, filteredAds.length, lang, hiddenFilterDiagnosis, filterOptions]);
 
   if (activeSubTab === 'saturation') {
     return (
@@ -335,26 +410,20 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold text-slate-900">
             {activeSubTab === 'price-tracker'
-              ? isRtl
-                ? 'متتبع تغيّر الأسعار الحقيقي'
-                : 'Real Price Tracker'
-              : isRtl
-                ? 'بحث إعلانات حقيقي في 195+ دولة · ادفع على قد ما تشوف: 1 كريديت = 50 إعلان'
-                : locale.search.titleGlobal}
+              ? tr('nav.priceTracker')
+              : tr('search.realSearchTitle')}
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="font-mono font-semibold text-emerald-700">
-              {isRtl ? 'ادفع على قد ما تشوف: 1 كريديت = 50 إعلان (مثلاً 25 إعلان = 0.5 كريديت)' : locale.search.creditsNote}
+              {tr('search.creditsRateNotice')}
             </span>
             {dailyPaidSearches && dailyPaidSearches.limit !== null && (
               <span className="font-mono font-bold text-slate-800">
-                · {isRtl
-                  ? `الحد اليومي (STARTER): ${dailyPaidSearches.used}/${dailyPaidSearches.limit}`
-                  : `Daily Starter Limit: ${dailyPaidSearches.used}/${dailyPaidSearches.limit}`}
+                · {tr('search.dailyStarterLimit')}: {dailyPaidSearches.used}/{dailyPaidSearches.limit}
               </span>
             )}
             <label className="inline-flex items-center gap-1.5 ms-2">
-              <span className="font-bold text-slate-700">{locale.search.displayCurrency}:</span>
+              <span className="font-bold text-slate-700">{tr('common.currency')}:</span>
               <select
                 data-testid="display-currency-select"
                 value={displayCurrencyMode}
@@ -363,8 +432,8 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
               >
                 <option value="AUTO">{locale.search.currencyAuto} ({getAutoDisplayCurrency(country)})</option>
                 <option value="EGP">EGP</option>
-                <option value="USD">USD (1=48 EGP)</option>
-                <option value="EUR">EUR (1=52 EGP)</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
               </select>
             </label>
           </div>
@@ -376,7 +445,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={locale.nav.searchPlaceholder}
+              placeholder={tr('search.keywordPlaceholder')}
               className="w-full px-4 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-none"
             />
           </div>
@@ -389,22 +458,114 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 flex items-center gap-1.5">
             <button
               type="submit"
               disabled={searching}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-lg hover:bg-slate-800 disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-lg hover:bg-slate-800 disabled:opacity-60"
             >
               <Search className="w-4 h-4" />
-              <span>{searching ? locale.search.searching : locale.search.searchBtn}</span>
+              <span>{searching ? tr('common.searching') : tr('common.search')}</span>
             </button>
+            {activeSubTab === 'search' && query.trim() && (
+              <button
+                type="button"
+                disabled={savingSearch}
+                onClick={() => void handleSaveCurrentSearch()}
+                title={lang === 'ar' ? 'حفظ البحث في حسابك' : 'Save search'}
+                className="px-3 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
+              >
+                <Bookmark className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </form>
+
+        {savedSearchNotice && (
+          <p className="text-xs font-bold text-emerald-700">{savedSearchNotice}</p>
+        )}
+
+        {activeSubTab === 'search' && (savedSearches.length > 0 || searchHistory.length > 0) && (
+          <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
+            {savedSearches.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-bold text-slate-700">
+                  <Bookmark className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{lang === 'ar' ? 'عمليات البحث المحفوظة:' : 'Saved Searches:'}</span>
+                </span>
+                {savedSearches.slice(0, 8).map((item) => (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-900"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery(item.query);
+                        if (item.country) setCountry(item.country);
+                      }}
+                      className="font-semibold hover:underline"
+                    >
+                      {item.title || item.query}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ar' ? 'حذف البحث المحفوظ' : 'Delete saved search'}
+                      onClick={() => {
+                        if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+                        void deleteSavedSearchFromFirestore({ uid: user.uid, searchId: item.id });
+                      }}
+                      className="text-emerald-700 hover:text-red-600"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {searchHistory.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-bold text-slate-600">
+                  <History className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{lang === 'ar' ? 'سجل البحث:' : 'Search History:'}</span>
+                </span>
+                {searchHistory.slice(0, 8).map((entry) => (
+                  <span
+                    key={entry.id}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-md text-slate-700"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery(entry.query);
+                        if (entry.country) setCountry(entry.country);
+                      }}
+                      className="hover:underline"
+                    >
+                      {entry.query} ({entry.country})
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ar' ? 'حذف من السجل' : 'Delete search history item'}
+                      onClick={() => {
+                        if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+                        void deleteSearchHistoryFromFirestore({ uid: user.uid, historyId: entry.id });
+                      }}
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {synonyms.length > 1 && (
           <div className="text-xs text-slate-600">
             <span className="font-semibold text-slate-800">
-              {isRtl ? 'مرادفات اللهجات المربوطة تلقائياً: ' : 'Mapped Dialect Synonyms: '}
+              {tr('search.mappedSynonyms')}{' '}
             </span>
             {synonyms.join(' · ')}
           </div>
@@ -412,66 +573,78 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
 
         {/* Real Filters Row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-3 border-t border-slate-100">
-          <select value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value as typeof platformFilter)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="all">{isRtl ? 'كل المنصات' : 'All Platforms'}</option>
+          <select value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value as typeof platformFilter)} aria-label={tr('filters.allPlatforms')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="all">{tr('filters.allPlatforms')}</option>
             <option value="Facebook">Facebook</option>
             <option value="Instagram">Instagram</option>
             <option value="TikTok">TikTok</option>
           </select>
 
-          <select value={daysFilter} onChange={(e) => setDaysFilter(Number(e.target.value))} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value={0}>{isRtl ? 'أي مدة تشغيل' : 'Any Duration'}</option>
-            <option value={7}>{isRtl ? '1 - 7 أيام' : '1 - 7 days'}</option>
-            <option value={14}>{isRtl ? '1 - 14 يوم' : '1 - 14 days'}</option>
-            <option value={30}>{isRtl ? '1 - 30 يوم' : '1 - 30 days'}</option>
-            <option value={60}>{isRtl ? '1 - 60 يوم' : '1 - 60 days'}</option>
+          <select value={daysFilter} onChange={(e) => setDaysFilter(Number(e.target.value))} aria-label={tr('filters.anyDuration')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value={0}>{tr('filters.anyDuration')}</option>
+            <option value={7}>{tr('filters.days1_7')}</option>
+            <option value={14}>{tr('filters.days1_14')}</option>
+            <option value={30}>{tr('filters.days1_30')}</option>
+            <option value={60}>{tr('filters.days1_60')}</option>
           </select>
 
-          <select value={codFilter} onChange={(e) => setCodFilter(e.target.value as typeof codFilter)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="all">{isRtl ? 'COD: الكل' : 'COD: All'}</option>
-            <option value="yes">{isRtl ? 'COD: نعم' : 'COD: Yes'}</option>
-            <option value="no">{isRtl ? 'COD: لا' : 'COD: No'}</option>
+          <select value={codFilter} onChange={(e) => setCodFilter(e.target.value as typeof codFilter)} aria-label={tr('filters.codAll')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="all">{tr('filters.codAll')}</option>
+            <option value="yes">{tr('filters.codYes')}</option>
+            <option value="no">{tr('filters.codNo')}</option>
           </select>
 
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="all">{isRtl ? 'كل التصنيفات' : 'All Categories'}</option>
-            <option value="Beauty">Beauty</option>
-            <option value="Health">Health</option>
-            <option value="Home">Home</option>
-            <option value="Gadgets">Gadgets</option>
-            <option value="Fashion">Fashion</option>
-            <option value="Kids">Kids</option>
-            <option value="Pets">Pets</option>
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label={tr('filters.allCategories')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="all">{tr('filters.allCategories')}</option>
+            <option value="Beauty">{getCategoryLabel(lang, 'Beauty')}</option>
+            <option value="Health">{getCategoryLabel(lang, 'Health')}</option>
+            <option value="Home">{getCategoryLabel(lang, 'Home')}</option>
+            <option value="Gadgets">{getCategoryLabel(lang, 'Gadgets')}</option>
+            <option value="Fashion">{getCategoryLabel(lang, 'Fashion')}</option>
+            <option value="Kids">{getCategoryLabel(lang, 'Kids')}</option>
+            <option value="Pets">{getCategoryLabel(lang, 'Pets')}</option>
           </select>
 
-          <select value={dialectFilter} onChange={(e) => setDialectFilter(e.target.value)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="all">{isRtl ? 'كل اللهجات' : 'All Dialects'}</option>
-            <option value="egyptian">{isRtl ? 'مصري' : 'Egyptian'}</option>
-            <option value="gulf">{isRtl ? 'خليجي' : 'Gulf'}</option>
-            <option value="moroccan">{isRtl ? 'مغربي' : 'Moroccan'}</option>
-            <option value="levantine">{isRtl ? 'شامي' : 'Levantine'}</option>
+          <select value={dialectFilter} onChange={(e) => setDialectFilter(e.target.value)} aria-label={tr('filters.allDialects')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="all">{tr('filters.allDialects')}</option>
+            <option value="egyptian">{getDialectLabel(lang, 'egyptian')}</option>
+            <option value="gulf">{getDialectLabel(lang, 'gulf')}</option>
+            <option value="moroccan">{getDialectLabel(lang, 'moroccan')}</option>
+            <option value="levantine">{getDialectLabel(lang, 'levantine')}</option>
           </select>
 
-          <select value={videoTypeFilter} onChange={(e) => setVideoTypeFilter(e.target.value)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="all">{isRtl ? 'كل الأنواع' : 'All Formats'}</option>
-            <option value="UGC">UGC</option>
-            <option value="Animation">Animation</option>
-            <option value="Review">Review</option>
-            <option value="Unboxing">Unboxing</option>
-            <option value="Static">Static</option>
+          <select value={videoTypeFilter} onChange={(e) => setVideoTypeFilter(e.target.value)} aria-label={tr('filters.allFormats')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="all">{tr('filters.allFormats')}</option>
+            <option value="UGC">{getVideoFormatLabel(lang, 'UGC')}</option>
+            <option value="Animation">{getVideoFormatLabel(lang, 'Animation')}</option>
+            <option value="Review">{getVideoFormatLabel(lang, 'Review')}</option>
+            <option value="Unboxing">{getVideoFormatLabel(lang, 'Unboxing')}</option>
+            <option value="Static">{getVideoFormatLabel(lang, 'Static')}</option>
           </select>
 
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-            <option value="most_running">{isRtl ? 'الأكثر تشغيلاً' : 'Most Running'}</option>
-            <option value="newest">{isRtl ? 'الأحدث' : 'Newest'}</option>
-            <option value="price_low">{isRtl ? 'الأقل سعراً' : 'Lowest Price'}</option>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label={tr('filters.mostRunning')} className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="most_running">{tr('filters.mostRunning')}</option>
+            <option value="newest">{tr('filters.newest')}</option>
+            <option value="price_low">{tr('filters.lowestPrice')}</option>
           </select>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-500">{isRtl ? 'نطاق السعر:' : 'Price Range:'}</span>
-          <input type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min" className="w-24 px-2 py-1 border border-slate-200 rounded" />
-          <input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max" className="w-24 px-2 py-1 border border-slate-200 rounded" />
+          <span className="text-slate-500">{tr('filters.priceRange')}</span>
+          <input
+            type="number"
+            value={minPrice}
+            onChange={(e) => setMinPrice(e.target.value)}
+            placeholder={tr('filters.minPrice')}
+            className="w-24 px-2 py-1 border border-slate-200 rounded"
+          />
+          <input
+            type="number"
+            value={maxPrice}
+            onChange={(e) => setMaxPrice(e.target.value)}
+            placeholder={tr('filters.maxPrice')}
+            className="w-24 px-2 py-1 border border-slate-200 rounded"
+          />
         </div>
 
         {searchError && (
@@ -483,9 +656,10 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
 
         {lastSearchCachedAt !== null && (
           <p className="text-xs text-slate-500">
-            {isRtl
-              ? `آخر تحديث: من ${Math.max(0, Math.floor((Date.now() - lastSearchCachedAt) / 3600000))} ساعة`
-              : `Last updated: ${Math.max(0, Math.floor((Date.now() - lastSearchCachedAt) / 3600000))}h ago`}
+            {tr('search.lastUpdated')}:{' '}
+            {tr('common.hoursAgo', {
+              count: Math.max(0, Math.floor((Date.now() - lastSearchCachedAt) / 3600000)),
+            })}
           </p>
         )}
 
@@ -507,20 +681,18 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4">
           <p className="text-base font-bold text-slate-800">
             {activeSubTab === 'price-tracker'
-              ? isRtl
-                ? 'لا توجد إعلانات بأسعار مسجلة حالياً.'
-                : 'No ads with tracked prices yet.'
-              : isRtl
-                ? EMPTY_NO_RESULTS_AR
-                : EMPTY_NO_RESULTS_EN}
+              ? tr('search.noSavedAdsYet')
+              : getEmptyNoResults(lang)}
           </p>
 
           {hiddenFilterDiagnosis && hiddenFilterDiagnosis.keywordAndCountryMatches > 0 && (
             <div className="max-w-xl mx-auto p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-2.5">
               <p className="font-semibold">
-                {isRtl
-                  ? `توجد ${hiddenFilterDiagnosis.keywordAndCountryMatches} نتائج مطابقة للكلمة في الدولة المختارة، لكنها مخفية بسبب الفلاتر التالية:`
-                  : `${hiddenFilterDiagnosis.keywordAndCountryMatches} matching ads exist in this country, hidden by these active filters:`}
+                {tr('search.hiddenByFilters', {
+                  message: getEmptyNoResults(lang),
+                  count: hiddenFilterDiagnosis.keywordAndCountryMatches,
+                  blockers: '',
+                }).replace(/\s*\)\s*$/, '')}
               </p>
               {hiddenFilterDiagnosis.blockers.length > 0 && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -531,7 +703,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                       onClick={() => clearSingleFilter(blocker.key)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-900 font-bold rounded-lg hover:bg-amber-100"
                     >
-                      <span>{isRtl ? `إلغاء ${blocker.labelAr}` : `Clear ${blocker.labelEn}`}</span>
+                      <span>{tr('filters.clearFilter', { label: getBlockerLabel(blocker, filterOptions, lang) })}</span>
                       {blocker.countIfRemoved > 0 && (
                         <span className="font-mono text-emerald-700">({blocker.countIfRemoved})</span>
                       )}
@@ -546,17 +718,10 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
             hiddenFilterDiagnosis.keywordAndCountryMatches === 0 &&
             hiddenFilterDiagnosis.crossCountryKeywordMatches > 0 && (
               <p className="text-xs text-slate-600">
-                {isRtl
-                  ? `توجد ${hiddenFilterDiagnosis.crossCountryKeywordMatches} نتائج لهذه الكلمة في دول عربية أخرى — غيّر الدولة من القائمة أعلاه لعرضها.`
-                  : `${hiddenFilterDiagnosis.crossCountryKeywordMatches} results exist in other Arab countries — switch country above to view them.`}
+                {tr('search.noSavedAdsYet')} ({hiddenFilterDiagnosis.crossCountryKeywordMatches})
               </p>
             )}
 
-          <p className="text-xs text-slate-500">
-            {isRtl
-              ? 'SouqSpy لا يعرض أي إعلانات وهمية أو تجريبية أبداً.'
-              : 'SouqSpy never displays fake or placeholder ads.'}
-          </p>
           {(platformFilter !== 'all' ||
             daysFilter > 0 ||
             codFilter !== 'all' ||
@@ -570,7 +735,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
               onClick={resetFilters}
               className="inline-flex items-center px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-lg hover:bg-slate-800"
             >
-              {isRtl ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}
+              {tr('common.resetFilters')}
             </button>
           )}
         </div>
@@ -589,14 +754,16 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                     ? 0
                     : Math.max(0.02, Math.round((shown / 50) * 100) / 100);
                 const costFormatted = cost.toFixed(2);
-                return isRtl
-                  ? `تم عرض ${shown} إعلان · التكلفة: ${costFormatted} كريديت · عرضت ${shown} من ${filteredAds.length} إعلان متاح`
-                  : `Showing ${shown} of ${filteredAds.length} ads · Cost: ${costFormatted} credits`;
+                return tr('search.showingXofYAds', {
+                  shown,
+                  total: filteredAds.length,
+                  cost: costFormatted,
+                });
               })()}
             </span>
             {lastSearchSummary?.fromCache && (
               <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
-                {isRtl ? 'من الكاش - مجاني' : 'From Cache - Free'}
+                {tr('search.fromCacheFree')}
               </span>
             )}
           </div>
@@ -636,7 +803,12 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                     ad.previous_price > effectivePrice && (
                       <div className="text-xs font-bold text-emerald-700 flex items-center gap-1 px-2">
                         <TrendingDown className="w-3.5 h-3.5" />
-                        <span>{`نزل السعر من ${ad.previous_price} لـ ${effectivePrice}`}</span>
+                        <span>
+                          {tr('search.priceDroppedNotice', {
+                            prev: ad.previous_price,
+                            curr: effectivePrice,
+                          })}
+                        </span>
                       </div>
                     )}
                 </div>
@@ -657,9 +829,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
               <div className="flex flex-col items-center gap-2 pt-2">
                 {!isAdmin && !hasUnlimitedCredits && !user.ai_unlimited && !lastSearchSummary?.fromCache && (
                   <p className="text-xs text-slate-600 font-semibold">
-                    {isRtl
-                      ? `سيتم خصم ${nextBatchCostText} كريديت لعرض ${nextBatchCount} إعلان إضافي. رصيدك: ${balanceVal}`
-                      : `${nextBatchCostText} credits will be deducted to load ${nextBatchCount} more ads. Balance: ${balanceVal}`}
+                    {tr('search.costLabel', { cost: nextBatchCostText })} · {tr('nav.aiCredits')}: {balanceVal}
                   </p>
                 )}
                 {loadMoreError && (
@@ -669,7 +839,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                       href="#pricing"
                       className="px-2.5 py-1 rounded bg-red-700 text-white hover:bg-red-800"
                     >
-                      {isRtl ? 'اشحن رصيد' : 'Top Up Credits'}
+                      {tr('search.topUpCredits')}
                     </a>
                   </div>
                 )}
@@ -681,9 +851,7 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                     const isFree =
                       Boolean(isAdmin || hasUnlimitedCredits || user.ai_unlimited || lastSearchSummary?.fromCache);
                     if (!isFree && balance < 0.02) {
-                      setLoadMoreError(
-                        isRtl ? 'رصيدك خلص، اشحن عشان تكمل' : 'You are out of credits. Top up to continue.'
-                      );
+                      setLoadMoreError(tr('nav.creditExhausted'));
                       return;
                     }
                     setLoadMoreError(null);
@@ -691,13 +859,10 @@ export const AdsIntelligenceModule: React.FC<AdsIntelligenceModuleProps> = ({
                   }}
                   className="px-5 py-2.5 text-sm font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors"
                 >
+                  {tr('search.loadMoreAds', { count: nextBatchCount })}
                   {lastSearchSummary?.fromCache || isAdmin || hasUnlimitedCredits || user.ai_unlimited
-                    ? isRtl
-                      ? `عرض ${nextBatchCount} إعلان إضافي (مجاني)`
-                      : `Load ${nextBatchCount} More Ads (Free)`
-                    : isRtl
-                      ? `عرض ${nextBatchCount} إعلان إضافي - ${nextBatchCostText} كريديت`
-                      : `Load ${nextBatchCount} More Ads - ${nextBatchCostText} Credits`}
+                    ? ''
+                    : ` · ${nextBatchCostText} ${tr('common.credits')}`}
                 </button>
               </div>
             );

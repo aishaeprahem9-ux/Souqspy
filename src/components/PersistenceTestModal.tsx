@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { RefreshCw, X, CheckCircle2, FilePlus2, Database, Copy, Check } from 'lucide-react';
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import type { FavoriteDoc, Language, UserProfile } from '../types';
 
 export interface LoginAuditState {
@@ -81,10 +81,13 @@ export const PersistenceTestModal: React.FC<PersistenceTestModalProps> = ({
   };
 
   const handleServerRecheck = async () => {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     setRechecking(true);
     try {
       const userSnap = await getDocFromServer(doc(db, 'users', user.uid));
-      const favsSnap = await getDocsFromServer(query(collection(db, 'favorites'), where('uid', '==', user.uid)));
+      const favsSnap = await getDocsFromServer(
+        query(collection(db, 'favorites'), where('userId', '==', user.uid))
+      );
       const data = userSnap.exists() ? userSnap.data() : null;
       setServerSnapshot({
         docExists: userSnap.exists(),

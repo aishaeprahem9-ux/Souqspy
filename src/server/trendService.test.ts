@@ -192,6 +192,8 @@ test('fetchFirestoreAdsWithToken parses Firestore REST runQuery payload accurate
               category: { stringValue: 'Gadgets' },
               source: { stringValue: 'apify' },
               fetched_by: { stringValue: 'uid1' },
+              userId: { stringValue: 'uid1' },
+              ownerId: { stringValue: 'uid1' },
             },
           },
         },
@@ -203,6 +205,7 @@ test('fetchFirestoreAdsWithToken parses Firestore REST runQuery payload accurate
     projectId: 'p',
     databaseId: '(default)',
     bearerToken: 'tok',
+    uid: 'uid1',
     country: 'SA',
     fetchImpl: mockFetch,
   });
@@ -214,6 +217,7 @@ test('fetchFirestoreAdsWithToken parses Firestore REST runQuery payload accurate
   assert.equal(parsed[0].days_running, 2);
   assert.equal(parsed[0].price, 189);
   assert.equal(parsed[0].cod_detected, true);
+  assert.equal(parsed[0].userId, 'uid1');
 });
 
 test('sanitizeIncomingClientAds drops malformed records cleanly', () => {
@@ -221,8 +225,9 @@ test('sanitizeIncomingClientAds drops malformed records cleanly', () => {
     null,
     { country: 'INVALID', ad_text: 'bad' },
     { id: 'ok1', country: 'eg', ad_text: 'كوتشي رياضي', days_running: 4, platform: 'Instagram' },
-  ]);
+  ], 'uid1');
   assert.equal(sanitized.length, 1);
   assert.equal(sanitized[0].country, 'EG');
   assert.equal(sanitized[0].platform, 'Instagram');
+  assert.equal(sanitized[0].userId, 'uid1');
 });

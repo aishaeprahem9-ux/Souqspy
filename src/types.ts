@@ -67,6 +67,17 @@ export interface PendingActivationDoc {
 export interface CollectionDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
+  name: string;
+  created_at?: unknown;
+}
+
+export interface FavoriteGroupDoc {
+  id: string;
+  uid: string;
+  userId: string;
+  ownerId: string;
   name: string;
   created_at?: unknown;
 }
@@ -74,6 +85,8 @@ export interface CollectionDoc {
 export interface FollowedCompetitorDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   competitor_name: string;
   country: string;
   platform?: string;
@@ -83,6 +96,8 @@ export interface FollowedCompetitorDoc {
 export interface SubscriptionDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   gmail: string;
   plan: PlanId;
   amount: number;
@@ -117,6 +132,8 @@ export interface RealAdDoc {
   top10_region?: string;
   source?: 'apify';
   fetched_by: string;
+  userId?: string;
+  ownerId?: string;
   created_at?: unknown;
 }
 
@@ -134,6 +151,8 @@ export interface PaymentMethodDoc {
 export interface PaymentManualDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   user_id?: string;
   user_name?: string;
   gmail: string;
@@ -162,6 +181,8 @@ export interface PaymentManualDoc {
 export interface SupportTicketDoc {
   id: string;
   uid?: string | null;
+  userId?: string;
+  ownerId?: string;
   user_id: string;
   user_name: string;
   user_gmail?: string;
@@ -187,6 +208,8 @@ export interface DiscountCodeDoc {
 export interface AIUsageDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   user_gmail: string;
   feature: string;
   ai_used: CoArenaModelId | 'failed';
@@ -200,6 +223,8 @@ export interface AIUsageDoc {
 export interface FavoriteDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   collection_name: string;
   ad_id: string;
   advertiser_name?: string;
@@ -211,9 +236,58 @@ export interface FavoriteDoc {
   created_at?: unknown;
 }
 
+export interface SavedAdDoc {
+  id: string;
+  uid: string;
+  userId: string;
+  ownerId: string;
+  collection_name: string;
+  ad_id: string;
+  advertiser_name?: string;
+  ad_text?: string;
+  media_url?: string | null;
+  media_type?: 'image' | 'video';
+  country?: string;
+  platform?: string;
+  ad_library_url?: string;
+  price?: number | null;
+  currency?: string;
+  created_at?: unknown;
+}
+
+export interface SavedSearchDoc {
+  id: string;
+  uid: string;
+  userId: string;
+  ownerId: string;
+  title: string;
+  query: string;
+  country: string;
+  platform?: string;
+  category?: string;
+  dialect?: string;
+  created_at?: unknown;
+}
+
+export interface SearchHistoryDoc {
+  id: string;
+  uid: string;
+  userId: string;
+  ownerId: string;
+  query: string;
+  country: string;
+  platform?: string;
+  category?: string;
+  dialect?: string;
+  results_count: number;
+  created_at?: unknown;
+}
+
 export interface AlertDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   competitor_name: string;
   country: string;
   last_ad_count: number;
@@ -225,6 +299,8 @@ export interface AlertDoc {
 export interface ConnectedAccountDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   platform: string;
   account_name: string;
   country: string;
@@ -234,6 +310,8 @@ export interface ConnectedAccountDoc {
 export interface LandingPageDoc {
   id: string;
   uid: string;
+  userId?: string;
+  ownerId?: string;
   title: string;
   product_name: string;
   price: number;

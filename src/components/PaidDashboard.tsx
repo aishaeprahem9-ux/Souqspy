@@ -21,8 +21,10 @@ import {
   Check,
 } from 'lucide-react';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrors';
+import { isRecordOwnedByUser, stampOwnerFields } from '../utils/tenantIsolation';
+import { saveAdToUserCollections } from '../services/userWorkspaceStore';
 import {
   CANONICAL_EGP_PRICES,
   buildWhatsAppSubscribeUrl,
@@ -51,10 +53,18 @@ import type {
   LandingPageDoc,
   Language,
   RealAdDoc,
+  SavedSearchDoc,
+  SearchHistoryDoc,
   SubscriptionDoc,
   UserProfile,
 } from '../types';
 
+import {
+  createT,
+  isRtlLanguage,
+  type TranslationKey,
+} from '../utils/translations';
+import { getGlobalCountry, getLocalizedCountryName } from '../utils/globalCountries';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
 export type DashboardTabId = StrictDashboardTabId;
@@ -75,6 +85,8 @@ interface PaidDashboardProps {
   ads: RealAdDoc[];
   favorites: FavoriteDoc[];
   collections: CollectionDoc[];
+  savedSearches?: SavedSearchDoc[];
+  searchHistory?: SearchHistoryDoc[];
   followedCompetitors: FollowedCompetitorDoc[];
   alerts: AlertDoc[];
   landingPages: LandingPageDoc[];
@@ -89,27 +101,26 @@ interface PaidDashboardProps {
 
 const NAV_ITEMS: Array<{
   id: DashboardTabId;
-  ar: string;
-  en: string;
+  labelKey: TranslationKey;
   icon: React.ComponentType<{ className?: string }>;
   tier: PlanId;
 }> = [
   // STARTER (5 exact tools)
-  { id: 'search', ar: 'بحث إعلانات عالمي (195+ دولة)', en: 'Global Ad Search (195+ Countries)', icon: Search, tier: 'STARTER' },
-  { id: 'saturation', ar: 'خريطة التشبع', en: 'Saturation Map', icon: MapIcon, tier: 'STARTER' },
-  { id: 'cod-profit', ar: 'حاسبة ربح COD الدقيقة', en: 'COD Profit Calculator', icon: Calculator, tier: 'STARTER' },
-  { id: 'favorites', ar: 'المفضلة ومجموعات الإعلانات', en: 'Favorites & Collections', icon: Bookmark, tier: 'STARTER' },
-  { id: 'price-tracker', ar: 'متتبع تغيّر الأسعار الحقيقي', en: 'Real Price Tracker', icon: DollarSign, tier: 'STARTER' },
+  { id: 'search', labelKey: 'nav.dialectSearch', icon: Search, tier: 'STARTER' },
+  { id: 'saturation', labelKey: 'nav.saturation', icon: MapIcon, tier: 'STARTER' },
+  { id: 'cod-profit', labelKey: 'nav.codCalculator', icon: Calculator, tier: 'STARTER' },
+  { id: 'favorites', labelKey: 'nav.favorites', icon: Bookmark, tier: 'STARTER' },
+  { id: 'price-tracker', labelKey: 'nav.priceTracker', icon: DollarSign, tier: 'STARTER' },
   // PRO (exact PRO additions)
-  { id: 'ai-studio', ar: 'استوديو الإعلانات (15/30/60ث)', en: 'AI Ad Studio (15/30/60s)', icon: Sparkles, tier: 'PRO' },
-  { id: 'trend-predictor', ar: 'توقع التريند (14 يوم)', en: 'Trend Predictor (14d)', icon: TrendingUp, tier: 'PRO' },
-  { id: 'alerts', ar: 'تنبيهات واتساب ومراقبة 20 منافس', en: 'WhatsApp Alerts (20 Comp.)', icon: Bell, tier: 'PRO' },
-  { id: 'influencers', ar: 'جاسوس المعلنين والمنافسين', en: 'Advertiser & Competitor Spy', icon: Users, tier: 'PRO' },
-  { id: 'suppliers', ar: 'مكتشف الموردين', en: 'Supplier Finder', icon: Package, tier: 'PRO' },
-  // AGENCY (exact 4 AGENCY additions)
-  { id: 'white-label', ar: 'وضع White Label باسم وكالتك', en: 'White Label Mode', icon: Building2, tier: 'AGENCY' },
-  { id: 'team-accounts', ar: '10 حسابات فرعية للفريق', en: '10 Team Sub-Accounts', icon: Users, tier: 'AGENCY' },
-  { id: 'arabic-pdf', ar: 'تقارير PDF احترافية بالعربية', en: 'Arabic PDF Reports', icon: FileText, tier: 'AGENCY' },
+  { id: 'ai-studio', labelKey: 'nav.aiStudio', icon: Sparkles, tier: 'PRO' },
+  { id: 'trend-predictor', labelKey: 'nav.trendPredictor', icon: TrendingUp, tier: 'PRO' },
+  { id: 'alerts', labelKey: 'nav.competitorMonitor', icon: Bell, tier: 'PRO' },
+  { id: 'influencers', labelKey: 'nav.advertiserSpy', icon: Users, tier: 'PRO' },
+  { id: 'suppliers', labelKey: 'nav.supplierFinder', icon: Package, tier: 'PRO' },
+  // AGENCY (exact 3 AGENCY additions)
+  { id: 'white-label', labelKey: 'agency.whiteLabelTitle', icon: Building2, tier: 'AGENCY' },
+  { id: 'team-accounts', labelKey: 'agency.teamTitle', icon: Users, tier: 'AGENCY' },
+  { id: 'arabic-pdf', labelKey: 'agency.reportTitle', icon: FileText, tier: 'AGENCY' },
 ];
 
 export const PaidDashboard: React.FC<PaidDashboardProps> = ({
@@ -128,6 +139,8 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   ads,
   favorites,
   collections,
+  savedSearches = [],
+  searchHistory = [],
   followedCompetitors,
   alerts,
   connectedAccounts,
@@ -137,7 +150,8 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   onOpenAdmin,
   onBackToLanding,
 }) => {
-  const isRtl = lang === 'ar';
+  const tr = createT(lang);
+  const isRtl = isRtlLanguage(lang);
   const [activeTab, setActiveTab] = useState<DashboardTabId>(initialTab || 'search');
   const [dialect, setDialect] = useState<ArabDialect>(user.dialect || 'egyptian');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -145,6 +159,13 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   const [liveCredits, setLiveCredits] = useState<number | null>(null);
   const [dailyPaidSearches, setDailyPaidSearches] = useState<DailyPaidSearchSummary | null>(null);
   const [sessionLiveAds, setSessionLiveAds] = useState<RealAdDoc[]>([]);
+
+  useEffect(() => {
+    setSessionLiveAds([]);
+    setLiveCredits(null);
+    setDailyPaidSearches(null);
+    setDialect(user.dialect || 'egyptian');
+  }, [user.uid]);
 
   const mergedAds = useMemo(() => mergeAndDedupeAds(sessionLiveAds, ads), [sessionLiveAds, ads]);
 
@@ -219,7 +240,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
     return connectedAccounts.find((acc) => acc.platform === 'WhiteLabel:Brand')?.account_name || null;
   }, [connectedAccounts, hasAgencyAccess]);
 
-  const countryObj = getArabCountry(user.country);
+  const countryObj = getGlobalCountry(user.country);
   const proPlan = plans.find((p) => p.id === 'PRO');
   const upgradeWaUrl = buildWhatsAppSubscribeUrl({
     whatsappNumber,
@@ -227,34 +248,33 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
     userGmail: user.gmail,
     planName: 'PRO',
     priceText: `${proPlan?.prices.EGP || CANONICAL_EGP_PRICES.PRO} EGP`,
-    countryName: isRtl ? countryObj.nameAr : countryObj.nameEn,
+    countryName: getLocalizedCountryName(countryObj, lang),
   });
 
   const handleSaveFavorite = async (ad: RealAdDoc) => {
-    const defaultColName = isRtl ? 'المنتجات الرابحة' : 'Winning Products';
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+    const defaultColName = tr('spy.defaultGroupWinners');
     const safeMediaUrl =
       ad.media_url && ad.media_url.startsWith('https://') ? ad.media_url : null;
     try {
-      if (!collections.some((c) => c.name === defaultColName)) {
-        await addDoc(collection(db, 'collections'), {
-          uid: user.uid,
-          name: defaultColName,
-          created_at: serverTimestamp(),
-        });
-      }
-      await addDoc(collection(db, 'favorites'), {
+      await saveAdToUserCollections({
         uid: user.uid,
-        collection_name: defaultColName,
-        ad_id: ad.id,
-        advertiser_name: ad.advertiser_name.slice(0, 200),
-        ad_text: ad.ad_text.slice(0, 1800),
-        media_url: safeMediaUrl,
-        country: ad.country,
-        ad_library_url: ad.ad_library_url,
-        is_shared: false,
-        created_at: serverTimestamp(),
+        collectionName: defaultColName,
+        existingCollectionNames: collections.map((c) => c.name),
+        ad: {
+          id: ad.id,
+          advertiser_name: ad.advertiser_name,
+          ad_text: ad.ad_text.slice(0, 1800),
+          media_url: safeMediaUrl,
+          media_type: ad.media_type,
+          country: ad.country,
+          platform: ad.platform,
+          ad_library_url: ad.ad_library_url,
+          price: ad.price,
+          currency: ad.currency,
+        },
       });
-      setToastMsg(isRtl ? 'تم حفظ الإعلان في المفضلة' : 'Saved to Favorites');
+      setToastMsg(tr('common.saved'));
       setTimeout(() => setToastMsg(null), 2500);
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'favorites');
@@ -262,23 +282,29 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   };
 
   const handleFollowCompetitor = async (ad: RealAdDoc) => {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     const alreadyFollowed = followedCompetitors.some(
       (fc) => fc.competitor_name.toLowerCase() === ad.advertiser_name.toLowerCase()
     );
     if (alreadyFollowed) {
-      setToastMsg(isRtl ? 'المنافس مسجل بالفعل في قائمة المتابعة' : 'Competitor already followed');
+      setToastMsg(tr('common.saved'));
       setTimeout(() => setToastMsg(null), 2000);
       return;
     }
     try {
-      await addDoc(collection(db, 'followed_competitors'), {
-        uid: user.uid,
-        competitor_name: ad.advertiser_name.slice(0, 200),
-        country: ad.country,
-        platform: ad.platform,
-        created_at: serverTimestamp(),
-      });
-      setToastMsg(isRtl ? `تمت متابعة المنافس ${ad.advertiser_name}` : `Followed ${ad.advertiser_name}`);
+      await addDoc(
+        collection(db, 'followed_competitors'),
+        stampOwnerFields(
+          {
+            competitor_name: ad.advertiser_name.slice(0, 200),
+            country: ad.country,
+            platform: ad.platform,
+            created_at: serverTimestamp(),
+          },
+          user.uid
+        )
+      );
+      setToastMsg(`${tr('monitor.addBtn')}: ${ad.advertiser_name}`);
       setTimeout(() => setToastMsg(null), 2500);
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'followed_competitors');
@@ -286,6 +312,8 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   };
 
   const handleUpdatePrice = async (ad: RealAdDoc, newPrice: number) => {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+    if (!isRecordOwnedByUser(ad, user.uid)) return;
     try {
       await updateDoc(doc(db, 'ads', ad.id), {
         previous_price: ad.price ?? newPrice,
@@ -293,10 +321,8 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
       });
       setToastMsg(
         ad.price && newPrice < ad.price
-          ? `نزل السعر من ${ad.price} لـ ${newPrice}`
-          : isRtl
-            ? 'تم تحديث السعر في متتبع الأسعار'
-            : 'Price updated'
+          ? tr('search.priceDroppedNotice', { prev: ad.price, curr: newPrice })
+          : tr('common.saved')
       );
       setTimeout(() => setToastMsg(null), 3000);
     } catch (err) {
@@ -317,19 +343,19 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col lg:flex-row">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col lg:flex-row">
       {/* Sidebar Navigation — Strictly Shows Only Current Tier Tools */}
       <aside className="lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-e border-slate-200 flex flex-col print:hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <button type="button" onClick={onBackToLanding} className="text-xl font-extrabold text-slate-900 truncate">
-            {whiteLabelBrand || 'SouqSpy'}
+            {whiteLabelBrand || tr('common.appName')}
           </button>
           <span className="text-xs font-mono font-bold text-emerald-700 shrink-0">
-            {isAdmin ? 'ADMIN · ∞' : effectivePlan}
+            {isAdmin ? `${tr('nav.adminPanel')} · ∞` : effectivePlan}
           </span>
         </div>
 
-        <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-y-auto flex-1">
+        <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-y-auto flex-1" aria-label={tr('nav.toolsMenu')}>
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -346,7 +372,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{isRtl ? item.ar : item.en}</span>
+                  <span>{tr(item.labelKey)}</span>
                 </span>
               </button>
             );
@@ -361,7 +387,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
             >
               <Shield className="w-4 h-4" />
-              <span>{isRtl ? 'لوحة الإدارة' : 'Admin Dashboard'}</span>
+              <span>{tr('nav.adminPanel')}</span>
             </button>
           )}
           <button
@@ -370,7 +396,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
           >
             <LogOut className="w-4 h-4" />
-            <span>{isRtl ? 'تسجيل الخروج' : 'Sign Out'}</span>
+            <span>{tr('nav.signOut')}</span>
           </button>
         </div>
       </aside>
@@ -379,13 +405,13 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 print:hidden">
           <div className="text-sm font-bold text-slate-900">
-            {isRtl ? activeNav.ar : activeNav.en}
+            {tr(activeNav.labelKey)}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs">
               <label htmlFor="workspace-dialect" className="text-slate-500">
-                {isRtl ? 'اللهجة:' : 'Dialect:'}
+                {tr('nav.dialectLabel')}:
               </label>
               <select
                 id="workspace-dialect"
@@ -393,10 +419,10 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
                 onChange={(e) => void handleDialectChange(e.target.value as ArabDialect)}
                 className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-800"
               >
-                <option value="egyptian">{isRtl ? 'مصري' : 'Egyptian'}</option>
-                <option value="gulf">{isRtl ? 'خليجي' : 'Gulf'}</option>
-                <option value="moroccan">{isRtl ? 'دارجة مغربية' : 'Moroccan Darija'}</option>
-                <option value="levantine">{isRtl ? 'شامي' : 'Levantine'}</option>
+                <option value="egyptian">{tr('dialect.egyptian')}</option>
+                <option value="gulf">{tr('dialect.gulf')}</option>
+                <option value="moroccan">{tr('dialect.moroccan')}</option>
+                <option value="levantine">{tr('dialect.levantine')}</option>
               </select>
             </div>
 
@@ -408,7 +434,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
                   setCopiedUserId(true);
                   setTimeout(() => setCopiedUserId(false), 1800);
                 }}
-                title={isRtl ? 'نسخ رقم العضوية' : 'Copy Membership ID'}
+                title={tr('common.copy')}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-800 hover:bg-slate-200"
               >
                 <span>{user.user_id}</span>
@@ -417,17 +443,15 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
             )}
 
             <div className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono tabular-nums">
-              {isRtl ? 'الرصيد:' : 'AI Credits:'}{' '}
+              {tr('nav.aiCredits')}:{' '}
               <span className={unlimitedAi || displayedCredits > 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-600'}>
-                {unlimitedAi ? (isRtl ? '∞ غير محدود' : '∞ Unlimited') : formatCreditsDecimal(displayedCredits)}
+                {unlimitedAi ? `∞ ${tr('common.unlimited')}` : formatCreditsDecimal(displayedCredits)}
               </span>
             </div>
 
             {effectivePlan === 'STARTER' && !unlimitedAi && dailyPaidSearches && dailyPaidSearches.limit !== null && (
               <div className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono tabular-nums text-slate-700">
-                {isRtl
-                  ? `البحث اليومي: ${dailyPaidSearches.used}/${dailyPaidSearches.limit}`
-                  : `Daily Paid: ${dailyPaidSearches.used}/${dailyPaidSearches.limit}`}
+                {tr('search.dailyStarterLimit')}: {dailyPaidSearches.used}/{dailyPaidSearches.limit}
               </div>
             )}
 
@@ -436,7 +460,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
               onClick={onOpenPersistenceTest}
               className="px-3 py-1.5 text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
             >
-              {isRtl ? 'اختبار حفظ البيانات' : 'Test Persistence'}
+              {tr('nav.testPersistence')}
             </button>
 
             {onChangeLang ? (
@@ -448,7 +472,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-50"
               >
                 <Globe className="w-3.5 h-3.5" />
-                <span>{isRtl ? 'EN' : 'AR'}</span>
+                <span>{lang.toUpperCase()}</span>
               </button>
             )}
 
@@ -458,7 +482,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
                 onClick={onOpenAdmin}
                 className="lg:hidden px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg"
               >
-                Admin
+                {tr('nav.adminPanel')}
               </button>
             )}
           </div>
@@ -469,7 +493,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
           {!unlimitedAi && displayedCredits <= 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
               <p className="text-sm font-bold text-amber-900">
-                رصيدك خلص، جدد باقتك عبر واتساب
+                {tr('nav.creditExhausted')}
               </p>
               <a
                 href={upgradeWaUrl}
@@ -478,7 +502,7 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>{isRtl ? 'جدد عبر واتساب' : 'Renew via WhatsApp'}</span>
+                <span>{tr('nav.renewViaWhatsapp')}</span>
               </a>
             </div>
           )}
@@ -504,6 +528,8 @@ export const PaidDashboard: React.FC<PaidDashboardProps> = ({
               enabledCountries={enabledCountries}
               ads={mergedAds}
               followedCompetitors={followedCompetitors}
+              savedSearches={savedSearches}
+              searchHistory={searchHistory}
               dailyPaidSearches={dailyPaidSearches}
               onCreditsUpdated={handleCreditsUpdated}
               onAdsLoaded={(newAds) => setSessionLiveAds((prev) => mergeAndDedupeAds(newAds, prev))}

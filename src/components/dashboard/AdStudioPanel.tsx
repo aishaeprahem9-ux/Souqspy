@@ -14,8 +14,8 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { auth } from '../../firebase';
+import { saveAdToUserCollections } from '../../services/userWorkspaceStore';
 import { handleFirestoreError, OperationType } from '../../utils/firestoreErrors';
 import {
   AD_STUDIO_CREDIT_COST,
@@ -122,6 +122,16 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
   }, [user]);
 
   useEffect(() => {
+    setStudioOutput(initialOutput);
+    setErrorMsg(null);
+    setNoDeductNotice(null);
+    setDeductionConfirmMsg(null);
+    setSavedFavoriteOk(false);
+    setCopiedDuration(null);
+    setCreditLogs([]);
+  }, [user.uid, initialOutput]);
+
+  useEffect(() => {
     void loadCreditLogs();
   }, [loadCreditLogs]);
 
@@ -201,30 +211,29 @@ export const AdStudioPanel: React.FC<AdStudioPanelProps> = ({
 
   const handleSaveToFavorites = async () => {
     if (!studioOutput || savingFavorite) return;
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      setErrorMsg(isRtl ? 'يجب تسجيل الدخول لحفظ الإعلان في المفضلة.' : 'Sign in required to save favorites.');
+      return;
+    }
     setSavingFavorite(true);
     setSavedFavoriteOk(false);
     const studioCollectionName = 'استوديو الإعلانات';
 
     try {
-      if (!collections.some((c) => c.name === studioCollectionName)) {
-        await addDoc(collection(db, 'collections'), {
-          uid: user.uid,
-          name: studioCollectionName,
-          created_at: serverTimestamp(),
-        });
-      }
-
-      await addDoc(collection(db, 'favorites'), {
+      await saveAdToUserCollections({
         uid: user.uid,
-        collection_name: studioCollectionName,
-        ad_id: `studio_${Date.now()}`,
-        advertiser_name: `${studioOutput.productName} (${studioOutput.priceText})`.slice(0, 200),
-        ad_text: formatAdStudioOutputForFavorite(studioOutput),
-        media_url: null,
-        country: studioOutput.targetCountry.slice(0, 10),
-        ad_library_url: 'https://www.facebook.com/ads/library/',
-        is_shared: false,
-        created_at: serverTimestamp(),
+        collectionName: studioCollectionName,
+        existingCollectionNames: collections.map((c) => c.name),
+        ad: {
+          id: `studio_${Date.now()}`,
+          advertiser_name: `${studioOutput.productName} (${studioOutput.priceText})`.slice(0, 200),
+          ad_text: formatAdStudioOutputForFavorite(studioOutput),
+          media_url: null,
+          media_type: 'image',
+          country: studioOutput.targetCountry.slice(0, 10),
+          platform: 'Facebook',
+          ad_library_url: 'https://www.facebook.com/ads/library/',
+        },
       });
 
       setSavedFavoriteOk(true);
